@@ -1,6 +1,6 @@
 # Project status (read this before starting any task)
 
-Last updated: Dec 4, 2026, 10:25 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
+Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
 
 ## Done
 
@@ -11,19 +11,20 @@ Last updated: Dec 4, 2026, 10:25 PM (ET). Update this file in the same pull requ
 | App redesign (4 tabs, cards, charts, theme) | `app.py`, `ui.py`, `queries.py`, `calc.py`, `.streamlit/config.toml` | 31 tests pass without a database |
 | Independent code review of the app, with fixes (36 tests pass) | `app.py`, `queries.py` | Deferred minor items are listed at the end of this file |
 | Data and docs in the repo | `data/`, `docs/`, `README.md` (first draft), `CLAUDE.md` | |
+| Advanced SQL: indexes with `EXPLAIN (ANALYZE, BUFFERS)` before and after, materialized view `mv_meal_minutes`, 3 LATERAL queries, 8 more queries (Pedri) | `sql/07_advanced_queries.sql`, `docs/advanced_sql_results.md` | Verified on a local PostgreSQL 16 loaded with the same scripts and data. Still to do: run once in the Supabase SQL Editor and paste the plans in the PR |
 
 ## In progress
 
 | What | Owner | Notes |
 |---|---|---|
 | Pasting `is_meal` step into `05_etl.sql`, adding the column to `04_final_schema.sql` | Gustavo | Then run the ETL twice and keep the output |
+| Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
 ## Not started (pick one, write your name here first)
 
 | What | Suggested owner |
 |---|---|
 | Copy `03_queries.sql`, `04_final_schema.sql`, `05_etl.sql` from the project doc into `sql/` | Juan Maya |
-| `EXPLAIN (ANALYZE, BUFFERS)` before and after indexes, LATERAL query, materialized view, 5-8 more queries (`sql/07_advanced_queries.sql`) | Pedri |
 | Run the app against Supabase with your own `secrets.toml` and check: McDonald's, Big Mac, 70 kg gives 49, 62, 66, 132 minutes | Bruno |
 | Deploy on Streamlit Community Cloud (Secrets panel) and put the URL in `README.md` | Bruno |
 | Verify the formula and units against the Compendium; document assumptions | Juan Maya |
