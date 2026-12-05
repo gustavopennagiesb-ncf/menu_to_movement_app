@@ -1,69 +1,201 @@
+"""Menu to Movement: how many minutes of exercise does a restaurant meal cost?
+
+Layout only. SQL lives in queries.py, formulas in calc.py, custom HTML in ui.py."""
+
+import pandas as pd
+import plotly.express as px
 import streamlit as st
 
+import queries as q
+import ui
+from calc import game_equivalent, max_kcal_for_budget, minutes_needed
 
-def minutes_needed(kcal, met, weight_kg):
-    """Minutes of exercise to burn `kcal` (gross estimate)."""
-    return kcal / (met * weight_kg) * 60
+SHORT_NAMES = {
+    "15605": "Competitive soccer",
+    "15610": "Casual soccer",
+    "12020": "Jogging",
+    "17160": "Walking",
+}
+JOGGING_CODE = "12020"
+
+ASSUMPTIONS = """
+**Assumptions**
+- Gross estimate: resting energy is not subtracted (net would use 1.05 kcal/kg/h).
+- MET values come from the 2024 Adult Compendium of Physical Activities (ages 19-59).
+- Menu data comes from NYC DOHMH MenuStat (2017-2018); the app shows 2018.
+- Items with no calorie value (about 17% of rows) are hidden, never treated as zero.
+- Add-ons, substitutions, upgrades and items under 30 kcal are excluded from meal views.
+"""
+
+
+def _short(code: str, description: str) -> str:
+    # Searched activities keep their full description so each bar has its own label
+    return SHORT_NAMES.get(str(code), str(description))
+
+
+def _with_minutes(acts: pd.DataFrame, kcal: float, weight_kg: float) -> pd.DataFrame:
+    out = acts.copy()
+    out["activity"] = [_short(c, d) for c, d in zip(out["activity_code"], out["activity_description"])]
+    out["minutes"] = [
+        round(minutes_needed(kcal, float(m), weight_kg)) for m in out["met_value"]
+    ]
+    return out
+
+
+def render_meal(conn, weight_kg: int) -> None:
+    restaurants = q.list_restaurants(conn)["restaurant_name"].tolist()
+    left, right = st.columns(2)
+    restaurant = left.selectbox("Restaurant", restaurants)
+    items = q.list_items(conn, restaurant)
+    if items.empty:
+        st.warning("No meals with calorie data for this restaurant in 2018.")
+        return
+
+    labels = {
+        int(i): f"{n} ({c:,.0f} kcal)"
+        for i, n, c in zip(items["menu_item_id"], items["item_name"], items["calories"])
+    }
+    item_id = right.selectbox("Menu item", list(labels), format_func=lambda i: labels[i])
+    row = items[items["menu_item_id"] == item_id].iloc[0]
+    kcal = float(row["calories"])
+
+    st.markdown(ui.hero_html(row["item_name"], kcal, restaurant), unsafe_allow_html=True)
+
+    defaults = _with_minutes(q.default_activities(conn), kcal, weight_kg)
+    cols = st.columns(len(defaults))
+    for col, (_, a) in zip(cols, defaults.iterrows()):
+        col.markdown(ui.result_card_html(a["minutes"], a["activity"]), unsafe_allow_html=True)
+
+    jog = defaults[defaults["activity_code"] == JOGGING_CODE]
+    if not jog.empty:
+        st.caption(f"Jogging for {int(jog.iloc[0]['minutes'])} minutes is " + game_equivalent(jog.iloc[0]["minutes"]) + ".")
+
+    term = st.text_input("Add activities to the chart (for example: cycling, swimming)", "")
+    chart = defaults
+    terms = [t.strip() for t in term.split(",") if t.strip()]
+    if terms:
+        found = pd.concat(
+            [q.search_activities(conn, t, limit=8) for t in terms], ignore_index=True
+        ).drop_duplicates("activity_code")
+        if found.empty:
+            st.info("No activity found. Try another word.")
+        else:
+            chart = pd.concat([defaults, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
+            chart = chart.drop_duplicates("activity_code")
+    fig = px.bar(
+        chart.sort_values("minutes"),
+        x="minutes",
+        y="activity",
+        orientation="h",
+        text="minutes",
+        color_discrete_sequence=[ui.ACCENT],
+    )
+    fig.update_layout(height=60 + 42 * len(chart), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
+    st.plotly_chart(fig, use_container_width=True)
+    st.caption("Gross estimate for a person of the weight chosen in the sidebar.")
+
+
+def render_compare(conn, weight_kg: int) -> None:
+    defaults = q.default_activities(conn)
+    names = {r["activity_code"]: _short(r["activity_code"], r["activity_description"]) for _, r in defaults.iterrows()}
+    code = st.selectbox("Activity", list(names), format_func=lambda c: names[c], index=list(names).index(JOGGING_CODE) if JOGGING_CODE in names else 0)
+    met = float(defaults.loc[defaults["activity_code"] == code, "met_value"].iloc[0])
+
+    chains = q.chain_medians(conn)
+    if chains.empty:
+        st.info("Not enough data to compare chains.")
+        return
+    chains = chains.copy()
+    chains["median_kcal"] = chains["median_kcal"].astype(float)
+    chains["minutes"] = [round(minutes_needed(k, met, weight_kg)) for k in chains["median_kcal"]]
+    st.subheader(f"Median main dish, in minutes of {names[code].lower()}")
+    fig = px.bar(
+        chains.sort_values("minutes"),
+        x="minutes",
+        y="restaurant_name",
+        orientation="h",
+        hover_data={"median_kcal": True, "items": True},
+        color_discrete_sequence=[ui.ACCENT],
+    )
+    fig.update_layout(height=80 + 28 * len(chains), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
+    st.plotly_chart(fig, use_container_width=True)
+    top, bottom = st.columns(2)
+    cols = ["restaurant_name", "median_kcal", "minutes"]
+    top.markdown("**Highest**")
+    top.dataframe(chains.head(5)[cols], hide_index=True, use_container_width=True)
+    bottom.markdown("**Lowest**")
+    bottom.dataframe(chains.tail(5).iloc[::-1][cols], hide_index=True, use_container_width=True)
+    st.caption("Main dishes only (entrees, burgers, sandwiches, pizza), chains with at least 20 items, 2018.")
+
+
+def render_explore(conn, weight_kg: int) -> None:
+    left, mid, right = st.columns(3)
+    term = left.text_input("Activity", "jogging")
+    found = q.search_activities(conn, term.strip() or "jogging")
+    if found.empty:
+        st.info("No activity found. Try another word.")
+        return
+    labels = dict(zip(found["activity_code"], found["activity_description"]))
+    codes = list(labels)
+    start = codes.index(JOGGING_CODE) if JOGGING_CODE in codes else 0
+    code = mid.selectbox("Pick one", codes, index=start, format_func=lambda c: labels[c])
+    minutes = right.slider("Time budget (minutes)", 5, 180, 30)
+    met = float(found.loc[found["activity_code"] == code, "met_value"].iloc[0])
+    ceiling = max_kcal_for_budget(met, weight_kg, minutes)
+    restaurants = ["All"] + q.list_restaurants(conn)["restaurant_name"].tolist()
+    chosen = st.selectbox("Restaurant", restaurants)
+    st.metric("Largest meal this budget can burn", f"{ceiling:,.0f} kcal")
+
+    items = q.items_within_budget(conn, ceiling, None if chosen == "All" else chosen)
+    if items.empty:
+        st.info("No menu item fits this budget.")
+        return
+    items = items.copy()
+    items["minutes"] = [round(minutes_needed(float(k), met, weight_kg)) for k in items["calories"]]
+    st.dataframe(items, hide_index=True, use_container_width=True)
+    st.caption("Closest to the budget first; up to 50 meals.")
+
+
+def render_quality(conn) -> None:
+    split = q.meal_split(conn)
+    meals = int(split.loc[split["is_meal"].astype(bool), "items"].sum())
+    non_meals = int(split.loc[~split["is_meal"].astype(bool), "items"].sum())
+    rejects = q.rejects_by_reason(conn)
+    a, b, c = st.columns(3)
+    a.metric("Meals", f"{meals:,}")
+    b.metric("Excluded as non-meals", f"{non_meals:,}")
+    c.metric("Rejected rows (ETL)", f"{int(rejects['rejected_rows'].sum()):,}")
+
+    cov = q.coverage_by_year(conn)
+    st.subheader("Items with a calorie value, by year")
+    fig = px.bar(cov, x="year", y="pct_with_calories", text="pct_with_calories", color_discrete_sequence=[ui.ACCENT])
+    fig.update_layout(yaxis_title="% with calories", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
+    st.plotly_chart(fig, use_container_width=True)
+    st.subheader("Rejected rows by reason")
+    st.dataframe(rejects, hide_index=True, use_container_width=True)
+    st.markdown(ASSUMPTIONS)
+
+
+def main(conn=None) -> None:
+    st.set_page_config(page_title="Menu to Movement", page_icon="🏃", layout="wide")
+    ui.inject_css()
+    if conn is None:
+        conn = st.connection("sql")
+    st.title("Menu to Movement")
+    st.caption("What does a meal cost in exercise?  minutes = kcal / (MET x weight in kg) x 60")
+    weight_kg = st.sidebar.slider("Your weight (kg)", 40, 150, 70)
+    st.sidebar.caption("Used by every tab.")
+
+    meal, compare, explore, quality = st.tabs(["Meal", "Compare chains", "Explore", "Data quality"])
+    with meal:
+        render_meal(conn, weight_kg)
+    with compare:
+        render_compare(conn, weight_kg)
+    with explore:
+        render_explore(conn, weight_kg)
+    with quality:
+        render_quality(conn)
 
 
 if __name__ == "__main__":
-    conn = st.connection("sql")
-
-    st.title("Menu to Movement")
-    st.caption("minutes = kcal / (MET x weight in kg) x 60  |  MenuStat 2018 data")
-
-    restaurants = conn.query(
-        "select restaurant_name from restaurant order by restaurant_name", ttl=600
-    )
-    restaurant = st.selectbox("Restaurant", restaurants["restaurant_name"])
-
-    items = conn.query(
-        """
-        select i.item_name, i.calories
-        from item_year i
-        join menu_item m  on m.menu_item_id = i.menu_item_id
-        join restaurant r on r.restaurant_id = m.restaurant_id
-        where r.restaurant_name = :r
-          and i.year = 2018
-          and i.calories > 0
-          and m.is_meal
-        order by i.item_name""",
-        params={"r": restaurant},
-        ttl=600,
-    )
-    if items.empty:
-        st.warning("No items with calorie data for this restaurant in 2018.")
-        st.stop()
-
-    items["label"] = (
-        items["item_name"] + " (" + items["calories"].astype(int).astype(str) + " kcal)"
-    )
-    choice = st.selectbox("Menu item", items["label"])
-    kcal = float(items.loc[items["label"] == choice, "calories"].iloc[0])
-
-    weight = st.slider("Your weight (kg)", 40, 150, 70)
-    term = st.text_input("Search an activity", "jogging")
-
-    acts = conn.query(
-        """
-        select activity_description, met_value
-        from activity
-        where activity_description ilike :q
-        order by met_value desc
-        limit 20""",
-        params={"q": f"%{term}%"},
-        ttl=600,
-    )
-    if acts.empty:
-        st.info("No activity found. Try another word.")
-    else:
-        acts["minutes"] = acts["met_value"].astype(float).apply(
-            lambda met: round(minutes_needed(kcal, met, weight))
-        )
-        st.dataframe(acts, use_container_width=True)
-
-    st.caption(
-        "About 17% of menu items have no calorie value and are hidden here. "
-        "Add-ons, substitutions, upgrades and items under 30 kcal are excluded (5.3% of items). "
-        "Gross estimate: resting energy is not subtracted."
-    )
+    main()

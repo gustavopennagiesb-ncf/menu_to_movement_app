@@ -1,0 +1,13 @@
+-- 05b_etl_is_meal_step.sql  (a snippet, NOT a standalone script)
+-- Paste this block into 05_etl.sql, right before the line "end $etl$;",
+-- so the flag is recomputed on every ETL run (otherwise a reload would reset it).
+-- It reuses the variables v_run, v_in and v_upd already declared in that DO block.
+--
+--   -- ---------- is_meal (derived flag, recomputed on every run) ----------
+--   select count(*) into v_in from menu_item;
+--   v_upd := refresh_is_meal();
+--   insert into etl_step_counts values (v_run, 'is_meal', v_in, 0, v_upd, v_in - v_upd, 0);
+--
+-- Also, in the final "order by case step" of 05_etl.sql, change "else 5" to
+-- "when 'activity' then 5 else 6" so the is_meal row sorts last.
+-- Expected on the second full run: is_meal row shows 0 inserted and 0 updated.

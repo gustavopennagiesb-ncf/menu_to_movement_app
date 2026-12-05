@@ -1,0 +1,7 @@
+# Theme only. No secrets in this file (it is committed to the repo).
+[theme]
+primaryColor = "#FF6B35"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#FFF4EE"
+textColor = "#1F2933"
+font = "sans serif"

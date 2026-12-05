@@ -1,0 +1,152 @@
+"""All SQL for the app. Every function takes the Streamlit SQL connection
+and returns a pandas DataFrame. User text is always passed as a bound parameter."""
+
+from __future__ import annotations
+
+import pandas as pd
+
+YEAR = 2018
+TTL = 600
+
+# Codes from the 2024 Compendium: competitive soccer, casual soccer, jogging, walking
+DEFAULT_ACTIVITY_CODES = ("15605", "15610", "12020", "17160")
+
+_ITEM_FROM = """
+    from item_year i
+    join menu_item m  on m.menu_item_id = i.menu_item_id
+    join restaurant r on r.restaurant_id = m.restaurant_id
+"""
+
+
+def list_restaurants(conn) -> pd.DataFrame:
+    """Only restaurants that have at least one 2018 meal with calories."""
+    return conn.query(
+        """
+    select r.restaurant_name
+    from restaurant r
+    where exists (
+        select 1
+        from menu_item m
+        join item_year i on i.menu_item_id = m.menu_item_id
+        where m.restaurant_id = r.restaurant_id
+          and m.is_meal
+          and i.year = :year
+          and i.calories > 0)
+    order by r.restaurant_name""",
+        params={"year": YEAR},
+        ttl=TTL,
+    )
+
+
+def list_items(conn, restaurant: str) -> pd.DataFrame:
+    sql = (
+        "select m.menu_item_id, i.item_name, i.calories"
+        + _ITEM_FROM
+        + """
+    where r.restaurant_name = :r
+      and i.year = :year
+      and i.calories > 0
+      and m.is_meal
+    order by i.item_name, m.menu_item_id"""
+    )
+    return conn.query(sql, params={"r": restaurant, "year": YEAR}, ttl=TTL)
+
+
+def search_activities(conn, term: str, limit: int = 20) -> pd.DataFrame:
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return conn.query(
+        """
+    select activity_code, activity_description, met_value
+    from activity
+    where activity_description ilike :q
+    order by (activity_description ilike :prefix) desc, met_value desc
+    limit :lim""",
+        params={"q": f"%{escaped}%", "prefix": f"{escaped}%", "lim": limit},
+        ttl=TTL,
+    )
+
+
+def default_activities(conn) -> pd.DataFrame:
+    codes = ", ".join(f"'{c}'" for c in DEFAULT_ACTIVITY_CODES)  # constants, not user input
+    return conn.query(
+        f"""
+    select activity_code, activity_description, met_value
+    from activity
+    where activity_code in ({codes})
+    order by met_value desc""",
+        ttl=TTL,
+    )
+
+
+def chain_medians(conn) -> pd.DataFrame:
+    sql = (
+        """
+    select r.restaurant_name,
+           count(*) as items,
+           round(percentile_cont(0.5) within group (order by i.calories)::numeric) as median_kcal"""
+        + _ITEM_FROM
+        + """
+    join food_category c on c.food_category_id = m.food_category_id
+    where i.year = :year
+      and i.calories > 0
+      and m.is_meal
+      and c.category_name in ('Entrees', 'Burgers', 'Sandwiches', 'Pizza')
+    group by r.restaurant_name
+    having count(*) >= 20
+    order by median_kcal desc"""
+    )
+    return conn.query(sql, params={"year": YEAR}, ttl=TTL)
+
+
+def items_within_budget(
+    conn, max_kcal: float, restaurant: str | None, limit: int = 50
+) -> pd.DataFrame:
+    restaurant_filter = "and r.restaurant_name = :r" if restaurant else ""
+    sql = (
+        "select r.restaurant_name, i.item_name, i.calories"
+        + _ITEM_FROM
+        + f"""
+    where i.year = :year
+      and i.calories > 0
+      and m.is_meal
+      and i.calories <= :max_kcal
+      {restaurant_filter}
+    order by i.calories desc, r.restaurant_name, i.item_name
+    limit :lim"""
+    )
+    params = {"year": YEAR, "max_kcal": max_kcal, "lim": limit}
+    if restaurant:
+        params["r"] = restaurant
+    return conn.query(sql, params=params, ttl=TTL)
+
+
+def coverage_by_year(conn) -> pd.DataFrame:
+    return conn.query(
+        """
+    select year,
+           count(*) as items,
+           count(calories) as with_calories,
+           round(100.0 * count(calories) / count(*), 1) as pct_with_calories
+    from item_year
+    group by year
+    order by year""",
+        ttl=TTL,
+    )
+
+
+def meal_split(conn) -> pd.DataFrame:
+    return conn.query(
+        "select is_meal, count(*) as items from menu_item group by is_meal order by is_meal",
+        ttl=TTL,
+    )
+
+
+def rejects_by_reason(conn) -> pd.DataFrame:
+    return conn.query(
+        """
+    select source_table, reason, count(*) as rejected_rows
+    from etl_rejects
+    group by source_table, reason
+    order by rejected_rows desc""",
+        ttl=TTL,
+    )

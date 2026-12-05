@@ -1,0 +1,47 @@
+# Project status (read this before starting any task)
+
+Last updated: Dec 4, 2026, 10:25 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
+
+## Done
+
+| What | Where | Notes |
+|---|---|---|
+| Schema (3NF), ETL, 5 queries | verified on Supabase; scripts in the project doc | Second ETL run inserts 0 and updates 0 |
+| `is_meal` flag | `sql/06_is_meal.sql` | 35,824 meals, 2,013 non-meals, total 37,837. ETL hook: `sql/05b_etl_is_meal_step.sql` |
+| App redesign (4 tabs, cards, charts, theme) | `app.py`, `ui.py`, `queries.py`, `calc.py`, `.streamlit/config.toml` | 31 tests pass without a database |
+| Independent code review of the app, with fixes (36 tests pass) | `app.py`, `queries.py` | Deferred minor items are listed at the end of this file |
+| Data and docs in the repo | `data/`, `docs/`, `README.md` (first draft), `CLAUDE.md` | |
+
+## In progress
+
+| What | Owner | Notes |
+|---|---|---|
+| Pasting `is_meal` step into `05_etl.sql`, adding the column to `04_final_schema.sql` | Gustavo | Then run the ETL twice and keep the output |
+
+## Not started (pick one, write your name here first)
+
+| What | Suggested owner |
+|---|---|
+| Copy `03_queries.sql`, `04_final_schema.sql`, `05_etl.sql` from the project doc into `sql/` | Juan Maya |
+| `EXPLAIN (ANALYZE, BUFFERS)` before and after indexes, LATERAL query, materialized view, 5-8 more queries (`sql/07_advanced_queries.sql`) | Pedri |
+| Run the app against Supabase with your own `secrets.toml` and check: McDonald's, Big Mac, 70 kg gives 49, 62, 66, 132 minutes | Bruno |
+| Deploy on Streamlit Community Cloud (Secrets panel) and put the URL in `README.md` | Bruno |
+| Verify the formula and units against the Compendium; document assumptions | Juan Maya |
+| Review and finish the README write-up (especially "Alternatives considered") | Juan Maya |
+| Video script (Dec 6), recording (Dec 7), submit (Dec 8) | Juan Maya |
+| Tighten Row Level Security before the final submission | Gustavo |
+| Confirm team size (course guide says up to three) with the professor | Gustavo |
+
+## Dates
+
+Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
+
+## Deferred minor items from the code review (open for anyone, mention it here when you take one)
+
+- Guard against missing default activities (`default_activities` returning no rows) in the Meal and Compare tabs.
+- Replace `use_container_width=True` with `width="stretch"` once the minimum Streamlit version is raised (current code logs deprecation warnings).
+- Explore tab: show "Type an activity" instead of silently searching "jogging" when the box is empty.
+- Result cards can show "0 minutes" for items with a very low 2018 calorie value; show "<1".
+- Same-name items with the same calories look identical in the item menu; add the category or id to the label.
+- Data quality tab: compute the "about 17% without calories" share live and add the Starbucks 2017 vs 2018 limitation.
+- Test fakes: make them closer to the real MET values.
