@@ -91,7 +91,7 @@ def render_meal(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=60 + 42 * len(chart), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.caption("Gross estimate for a person of the weight chosen in the sidebar.")
 
 
@@ -118,13 +118,13 @@ def render_compare(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=80 + 28 * len(chains), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     top, bottom = st.columns(2)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     top.markdown("**Highest**")
-    top.dataframe(chains.head(5)[cols], hide_index=True, use_container_width=True)
+    top.dataframe(chains.head(5)[cols], hide_index=True, width="stretch")
     bottom.markdown("**Lowest**")
-    bottom.dataframe(chains.tail(5).iloc[::-1][cols], hide_index=True, use_container_width=True)
+    bottom.dataframe(chains.tail(5).iloc[::-1][cols], hide_index=True, width="stretch")
     st.caption("Main dishes only (entrees, burgers, sandwiches, pizza), chains with at least 20 items, 2018.")
 
 
@@ -152,7 +152,7 @@ def render_explore(conn, weight_kg: int) -> None:
         return
     items = items.copy()
     items["minutes"] = [round(minutes_needed(float(k), met, weight_kg)) for k in items["calories"]]
-    st.dataframe(items, hide_index=True, use_container_width=True)
+    st.dataframe(items, hide_index=True, width="stretch")
     st.caption("Closest to the budget first; up to 50 meals.")
 
 
@@ -170,9 +170,9 @@ def render_quality(conn) -> None:
     st.subheader("Items with a calorie value, by year")
     fig = px.bar(cov, x="year", y="pct_with_calories", text="pct_with_calories", color_discrete_sequence=[ui.ACCENT])
     fig.update_layout(yaxis_title="% with calories", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.subheader("Rejected rows by reason")
-    st.dataframe(rejects, hide_index=True, use_container_width=True)
+    st.dataframe(rejects, hide_index=True, width="stretch")
     st.markdown(ASSUMPTIONS)
 
 

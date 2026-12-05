@@ -39,7 +39,6 @@ Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 ## Deferred minor items from the code review (open for anyone, mention it here when you take one)
 
 - Guard against missing default activities (`default_activities` returning no rows) in the Meal and Compare tabs.
-- Replace `use_container_width=True` with `width="stretch"` once the minimum Streamlit version is raised (current code logs deprecation warnings).
 - Explore tab: show "Type an activity" instead of silently searching "jogging" when the box is empty.
 - Result cards can show "0 minutes" for items with a very low 2018 calorie value; show "<1".
 - Same-name items with the same calories look identical in the item menu; add the category or id to the label.
