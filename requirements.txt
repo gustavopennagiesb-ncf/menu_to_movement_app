@@ -1,6 +1,12 @@
+# This is the file Streamlit Community Cloud installs. If a package here fails to install,
+# the app still starts and the failure only shows up as a ModuleNotFoundError at runtime,
+# which is why the driver is pinned to a version that ships wheels for current Python.
 streamlit>=1.50,<2
 plotly>=5.20
 pandas>=2.0
-sqlalchemy
-psycopg2-binary
+sqlalchemy>=2.0
+# The PostgreSQL driver SQLAlchemy imports as `psycopg2`. Without it the app cannot open a
+# connection at all, whatever is in the Secrets panel. 2.9.10 is the first release with
+# wheels for Python 3.13; older ones try to build from source and need pg_config.
+psycopg2-binary>=2.9.10
 pytest

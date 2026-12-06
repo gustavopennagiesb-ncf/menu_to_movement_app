@@ -137,6 +137,29 @@ TIMEOUT_MESSAGE = (
     "it is often fine on a second try."
 )
 
+DRIVER_MISSING_MESSAGE = (
+    "The database driver is not installed on the server, so the app never got as far as "
+    "trying to connect. This is a deployment problem, not a settings problem: the fix is in "
+    "`requirements.txt`, not in the Secrets panel. PostgreSQL needs `psycopg2-binary`."
+)
+
+
+def missing_module_name(exc: BaseException):
+    """The module a ModuleNotFoundError is about, or None if that is not what went wrong.
+
+    This one error message is safe to put on the page. Everywhere else we show only the
+    exception class, because a driver error can carry the host, the user or the whole
+    connection string; a missing module name is none of those, and hiding it turns a
+    one-line fix into guesswork."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        if isinstance(exc, ModuleNotFoundError) and exc.name:
+            return exc.name
+        exc = exc.__cause__ or exc.__context__
+    return None
+
+
 SHORT_NAMES = {
     "15605": "Competitive soccer",
     "15610": "Casual soccer",
@@ -443,13 +466,19 @@ def main(conn=None) -> None:
             limit_query_time(conn.engine)
         except Exception as exc:
             log.exception("could not open the database connection")
-            if is_missing_secrets(exc):
+            module = missing_module_name(exc)
+            if module:
+                st.error(DRIVER_MISSING_MESSAGE)
+                st.caption(f"The missing module is `{module}`.")
+            elif is_missing_secrets(exc):
                 st.error(SECRETS_MISSING_MESSAGE)
+                st.caption(f"Error type: {type(exc).__name__}.")
             elif is_connection_error(exc):
                 st.error(DB_DOWN_MESSAGE)
+                st.caption(f"Error type: {type(exc).__name__}.")
             else:
                 st.error("The app cannot reach its database.")
-            st.caption(f"Error type: {type(exc).__name__}.")
+                st.caption(f"Error type: {type(exc).__name__}.")
             st.button("Try again")
             return
 

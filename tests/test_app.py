@@ -139,6 +139,45 @@ def app_connect_timeout() -> int:
     return int(app.ENGINE_KWARGS["connect_args"]["connect_timeout"])
 
 
+# The first deploy that got past the Secrets failed with ModuleNotFoundError, and the page
+# said only "The app cannot reach its database", which points at the database and at the
+# Secrets panel: both wrong. The driver was missing on the server.
+NO_DRIVER_SCRIPT = """
+import streamlit as st
+
+
+def _no_driver(*args, **kwargs):
+    raise ModuleNotFoundError("No module named 'psycopg2'", name="psycopg2")
+
+
+st.connection = _no_driver
+import app
+app.main()
+"""
+
+
+def test_a_missing_driver_names_the_module_and_blames_the_right_file():
+    at = AppTest.from_string(NO_DRIVER_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    errors = " ".join(e.value for e in at.error)
+    captions = " ".join(c.value for c in at.caption)
+    assert "requirements.txt" in errors
+    assert "psycopg2" in captions
+    # it must not send the reader off to paste settings, or blame the network
+    assert "[connections.sql]" not in errors
+    assert "not responding" not in errors
+
+
+def test_missing_module_name_finds_the_module_through_a_wrapper():
+    import app
+
+    inner = ModuleNotFoundError("No module named 'psycopg2'", name="psycopg2")
+    outer = RuntimeError("could not create the engine")
+    outer.__cause__ = inner
+    assert app.missing_module_name(outer) == "psycopg2"
+    assert app.missing_module_name(Exception("could not translate host name")) is None
+
+
 def test_is_missing_secrets_is_not_confused_with_a_paused_database():
     import app
 
