@@ -121,12 +121,23 @@ def items_within_budget(
 
 
 def coverage_by_year(conn) -> pd.DataFrame:
+    """Calorie coverage per year, with two different shares on purpose.
+
+    `with_calories` counts non-NULL values, which is the share the limitation note is
+    about. `usable` counts values above zero, which is what every meal view actually
+    requires (`calories > 0`). The two differ: some rows record 0 kcal, the schema
+    allows it, and no other tab counts them anywhere. The Data quality tab exists to
+    count what the others leave out, so it reports both.
+    """
     return conn.query(
         """
     select year,
            count(*) as items,
            count(calories) as with_calories,
-           round(100.0 * count(calories) / count(*), 1) as pct_with_calories
+           count(*) filter (where calories = 0) as zero_calories,
+           count(*) filter (where calories > 0) as usable,
+           round(100.0 * count(calories) / count(*), 1) as pct_with_calories,
+           round(100.0 * count(*) filter (where calories > 0) / count(*), 1) as pct_usable
     from item_year
     group by year
     order by year""",

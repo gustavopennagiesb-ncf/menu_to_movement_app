@@ -90,7 +90,10 @@ class AppFakeConn:
                     "year": [2017, 2018],
                     "items": [29635, 25431],
                     "with_calories": [23455, 22091],
+                    "zero_calories": [692, 884],
+                    "usable": [22763, 21207],
                     "pct_with_calories": [79.1, 86.9],
+                    "pct_usable": [76.8, 83.4],
                 }
             )
         if "from menu_item group by is_meal" in sql:
@@ -139,7 +142,52 @@ class OtherCoverageConn(AppFakeConn):
                     "year": [2017, 2018],
                     "items": [100, 100],
                     "with_calories": [80, 60],
+                    "zero_calories": [0, 0],
+                    "usable": [80, 60],
                     "pct_with_calories": [80.0, 60.0],
+                    "pct_usable": [80.0, 60.0],
+                }
+            )
+        return super().query(sql, params, ttl)
+
+
+class SameLabelConn(AppFakeConn):
+    """Two different items with the same name AND the same calorie value.
+
+    This is what makes a selector ambiguous: the label the app builds is the same for
+    both, so without the id a reader cannot tell them apart or get back to the other."""
+
+    def query(self, sql, params=None, ttl=None):
+        flat = " ".join(sql.split())
+        if "r.restaurant_name = :r" in flat and "menu_item_id, i.item_name" in flat:
+            return pd.DataFrame(
+                {
+                    "menu_item_id": [7, 9],
+                    "item_name": ["Onion Rings", "Onion Rings"],
+                    "calories": [410.0, 410.0],
+                }
+            )
+        return super().query(sql, params, ttl)
+
+
+class ZeroCalorieConn(AppFakeConn):
+    """Half of the item-years that have a calorie value record it as exactly 0 kcal.
+
+    Nothing is NULL here, so "with a calorie value" is 100%, while the share the other
+    tabs can actually use (`calories > 0`) is 50%. The tab must not report the first
+    number as if it were the second."""
+
+    def query(self, sql, params=None, ttl=None):
+        if "group by year" in " ".join(sql.split()):
+            return pd.DataFrame(
+                {
+                    "year": [2017, 2018],
+                    "items": [100, 100],
+                    "with_calories": [100, 100],
+                    "zero_calories": [50, 50],
+                    "usable": [50, 50],
+                    "pct_with_calories": [100.0, 100.0],
+                    "pct_usable": [50.0, 50.0],
                 }
             )
         return super().query(sql, params, ttl)

@@ -1,6 +1,6 @@
 # Project status (read this before starting any task)
 
-Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
+Last updated: Dec 6, 2026, 2:50 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
 
 ## Done
 
@@ -21,6 +21,35 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 | Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
 ## Done (Dec 6)
+
+- An independent read-only audit of `queries.py` and all of `sql/` found a real drift: the five
+  graded queries in `03_queries.sql` did not apply `m.is_meal`, while `queries.py` does, so the
+  scripts the professor reads and the app answered the same question differently. Q2 reported
+  Joe's Crab Shack at 94 items and a 790 kcal median where the Compare chains tab reports 92 and
+  840, and Q3's "most protein per 100 kcal" ranked Famous Dave's "Brisket Burger Add-On" first in
+  Burgers. Filtering the `Toppings & Ingredients` category instead was dead code: the ETL rejects
+  that whole category, so no row of it ever reaches `food_category`. Q1, Q2, Q3 and Q5 now carry
+  the documented meal filters, Q5 compares `calories > 0` rather than `is not null` and leaves
+  Starbucks out, and Q4 keeps no filters because it is the data quality query.
+- `07_advanced_queries.sql` could not be run where it is meant to be run. `refresh materialized
+  view concurrently` is rejected inside a transaction, a function or a multi-command string, and
+  the Supabase SQL Editor submits the whole buffer as one transaction, so the script would have
+  aborted and rolled back the indexes and the view, printing none of the "after" plans. The script
+  now uses the plain, transaction-safe form and keeps `CONCURRENTLY` as a separate statement for
+  refreshing after an ETL run. The view is also dropped and recreated instead of
+  `create ... if not exists`, which silently kept an old definition on re-run. L2 picks its four
+  activities in a CTE: a `where` on the outer table of a `cross join lateral` is applied after the
+  join, so the McDonald's scan ran 1,111 times and 1,107 results were thrown away.
+- The Data quality tab counted 0 kcal rows as having a calorie value. `count(calories)` counts
+  non-NULL, and 1,576 item-years record exactly 0 kcal, which every other tab excludes with
+  `calories > 0`. The chart showed 86.9% for 2018 where the usable share is 83.4%. The tab now
+  plots the usable share, says so, and reports the 0 kcal rows, which nothing counted before.
+  The headline "No calorie value" metric was and is the NULL share.
+- App polish: two items with the same name and the same calories were indistinguishable in the
+  Menu item selector and now carry their id (only when the label repeats); the tables show
+  "Chain", "Item", "Calories" instead of `restaurant_name`, `item_name`, `calories`; the Data
+  quality tab names the Starbucks limitation and explains that nothing else depends on it.
+  67 tests pass.
 
 - README finished as the final write-up: a table mapping each rubric category to the files that hold it, a
   real "Alternatives considered" section, the ETL drift story as evidence, and the performance numbers.
@@ -106,7 +135,32 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 
 Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 
-## Deferred minor items from the code review (open for anyone, mention it here when you take one)
+## Deferred minor items from the code review
 
-- Same-name items with the same calories look identical in the item menu; add the category or id to the label.
-- Data quality tab: add the Starbucks 2017 vs 2018 limitation (the share without calories is live now).
+Both are done (Dec 6): same-name items carry their id when the label repeats, and the Data
+quality tab names the Starbucks limitation.
+
+## Open, from the SQL audit (not done, each needs a decision about the ETL)
+
+The audit also found five things in `05_etl.sql` that are correct on today's data and would be
+hard failures on other data. They are not fixed, because `05_etl.sql` is verified and graded and
+rule 3 says the ETL does not change without telling the team.
+
+- `etl_rejects` has primary key `(source_table, source_key)` and no `on conflict`, and
+  `source_key` is `Menu_Item_ID || '-' || Year`. Two rejected rows sharing an id and a year would
+  abort the whole run. Today there are no duplicate `(Menu_Item_ID, Year)` groups.
+- If `Menu_Item_ID` or `Year` were NULL, that concatenation is NULL and the insert into
+  `etl_rejects.source_key not null` would abort on exactly the row it exists to record. The
+  compendium branch already guards this with `coalesce(..., '(null)')`.
+- The `row_number()` that marks duplicates is computed over all staging rows, including ones an
+  earlier `case` arm already rejected, so a group holding one `BAD_KEY` row plus one good row
+  would drop the good row. Today there are no `BAD_KEY` rows.
+- The compendium `else 'MET_OUT_OF_RANGE'` arm also catches rows rejected for a blank description
+  or heading, which would be reported to the Data quality tab under the wrong reason.
+- The activity insert has no `distinct on`, unlike `menu_item`, so two staging rows with the same
+  `activity_code` would raise "cannot affect row a second time".
+
+One reporting point, also not changed: `rows_in` means valid rows for the `item_year` step and all
+rows for the `activity` step, so `rows_in = inserted + updated + unchanged + rejected` holds for
+every step except `item_year`. The 65,219 = 55,066 + 10,153 reconciliation inside the script is
+correct; it is the audit table that is inconsistent with itself.

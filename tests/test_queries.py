@@ -1,3 +1,5 @@
+import re
+
 import queries as q
 from tests.fakes import RecordingConn
 
@@ -52,12 +54,20 @@ def test_items_within_budget_limit_and_order():
 
 
 def test_data_quality_queries_unfiltered():
+    """These three count what the other tabs leave out, so no row may be dropped.
+
+    An aggregate `filter (where ...)` is allowed: it counts a subset of the rows while
+    still reading all of them, which is how `coverage_by_year` reports both the rows with
+    a value and the smaller number of rows above zero. A row-restricting WHERE is not.
+    """
     for fn in (q.coverage_by_year, q.meal_split, q.rejects_by_reason):
         conn = RecordingConn()
         fn(conn)
         sql = conn.last["sql"]
         assert "is_meal =" not in sql and "m.is_meal" not in sql
-        assert "calories > 0" not in sql
+        # drop every "filter (where ...)" and nothing restricting rows may be left
+        row_filters = re.sub(r"filter\s*\(where[^)]*\)", "", sql, flags=re.I)
+        assert "where" not in row_filters.lower(), row_filters
 
 
 def test_default_activities_and_chain_medians_use_meal_filter_where_needed():
