@@ -119,6 +119,24 @@ class NoDefaultsConn(AppFakeConn):
         return super().query(sql, params, ttl)
 
 
+class OtherCoverageConn(AppFakeConn):
+    """Calorie coverage unlike the real data, to prove the share is not hard-coded.
+
+    60 of 200 item-years have no calorie value, so the app must say 30.0%."""
+
+    def query(self, sql, params=None, ttl=None):
+        if "group by year" in " ".join(sql.split()):
+            return pd.DataFrame(
+                {
+                    "year": [2017, 2018],
+                    "items": [100, 100],
+                    "with_calories": [80, 60],
+                    "pct_with_calories": [80.0, 60.0],
+                }
+            )
+        return super().query(sql, params, ttl)
+
+
 class TinyMealConn(AppFakeConn):
     """A meal of 10 kcal in 2018.
 

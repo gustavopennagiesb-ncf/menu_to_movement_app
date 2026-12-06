@@ -13,6 +13,16 @@ def max_kcal_for_budget(met: float, weight_kg: float, minutes: float) -> float:
     return met * weight_kg * minutes / 60
 
 
+def pct_without_calories(items: int, with_calories: int) -> float:
+    """Share of item-years with no calorie value, as a percentage.
+
+    Returns 0 for an empty table instead of raising, so the Data quality tab
+    still renders against a database that has not been loaded yet."""
+    if items <= 0:
+        return 0.0
+    return (items - with_calories) / items * 100
+
+
 def game_equivalent(minutes: float) -> str:
     """Plain-language comparison of `minutes` with one soccer game."""
     pct = minutes / GAME_MINUTES * 100

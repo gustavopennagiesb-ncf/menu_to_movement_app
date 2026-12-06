@@ -5,6 +5,7 @@ from calc import (
     game_equivalent,
     max_kcal_for_budget,
     minutes_needed,
+    pct_without_calories,
 )
 
 
@@ -41,6 +42,20 @@ def test_game_equivalent_many():
 
 def test_game_equivalent_zero():
     assert game_equivalent(0) == "less than 1% of a 90-minute soccer game"
+
+
+def test_pct_without_calories():
+    # the real figure: 9,520 of 55,066 item-years have no calorie value
+    assert round(pct_without_calories(55066, 45546), 1) == 17.3
+
+
+def test_pct_without_calories_when_every_row_has_one():
+    assert pct_without_calories(100, 100) == 0
+
+
+def test_pct_without_calories_with_no_rows_at_all():
+    # an empty table must not raise ZeroDivisionError on the Data quality tab
+    assert pct_without_calories(0, 0) == 0
 
 
 def test_weight_limits_and_large_values_do_not_fail():

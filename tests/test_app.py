@@ -53,6 +53,31 @@ def test_data_quality_tab_numbers():
     values = [m.value for m in run().metric]
     assert "35,824" in values and "2,013" in values
     assert "10,153" in values  # total rejected rows
+    # 9,520 of 55,066 item-years have no calorie value
+    assert "17.3%" in values
+
+
+def test_no_deprecation_warning_is_shown_to_the_reader():
+    # st.plotly_chart has no `width` argument in Streamlit 1.50: anything extra goes
+    # to Plotly and prints a yellow box above the chart, in the app itself
+    warnings = " ".join(w.value for w in run().warning)
+    assert "deprecated" not in warnings.lower(), warnings
+
+
+def test_the_share_without_calories_comes_from_the_query():
+    # the same app against different coverage must report the different share
+    script = """
+import app
+from tests.fakes import OtherCoverageConn
+app.main(OtherCoverageConn())
+"""
+    at = AppTest.from_string(script, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "30.0%" in [m.value for m in at.metric]
+    text = all_text(at)
+    assert "30.0% of item-years" in text
+    # the old hard-coded figure must be gone (the year range still holds "17")
+    assert "about 17%" not in text and "17.3%" not in text
 
 
 def test_explore_ceiling_and_results():

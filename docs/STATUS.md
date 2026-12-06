@@ -23,6 +23,13 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- The share of item-years without a calorie value is now a live number (rule 4): `calc.pct_without_calories`
+  derives it from `coverage_by_year`, the Data quality tab shows it as a metric, and the assumptions text
+  reads it instead of the hard-coded "about 17%". A test runs the app against different coverage and checks
+  the page reports the different share.
+- Removed `width="stretch"` from the three `st.plotly_chart` calls. Streamlit 1.50 has no such argument, so
+  it reached Plotly and printed a yellow deprecation box above every chart, inside the app. A test now fails
+  if any deprecation warning reaches the page. 59 tests pass.
 - Fixed the "<1 minute" card, which never worked: `app.py` rounded the value before `ui.py` could test
   it, so a card could read "0 minutes". The cards now take the unrounded value, and the rule is "anything
   above zero that rounds to zero", which also catches exactly 0.5 (Python rounds that down to 0). The
@@ -57,5 +64,5 @@ Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 ## Deferred minor items from the code review (open for anyone, mention it here when you take one)
 
 - Same-name items with the same calories look identical in the item menu; add the category or id to the label.
-- Data quality tab: compute the "about 17% without calories" share live and add the Starbucks 2017 vs 2018 limitation.
+- Data quality tab: add the Starbucks 2017 vs 2018 limitation (the share without calories is live now).
 - Test fakes: make them closer to the real MET values (real: jogging 12020 = 7.5, casual soccer 15610 = 7.0; the fake jogging row uses 7.0).

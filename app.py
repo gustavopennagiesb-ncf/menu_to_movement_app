@@ -10,7 +10,7 @@ import streamlit as st
 
 import queries as q
 import ui
-from calc import game_equivalent, max_kcal_for_budget, minutes_needed
+from calc import game_equivalent, max_kcal_for_budget, minutes_needed, pct_without_calories
 
 log = logging.getLogger(__name__)
 
@@ -46,12 +46,17 @@ SHORT_NAMES = {
 }
 JOGGING_CODE = "12020"
 
-ASSUMPTIONS = """
+def assumptions_markdown(pct_no_calories: float) -> str:
+    """The assumptions shown under the Data quality tab.
+
+    The share of items without a calorie value is passed in from a live query,
+    never written here: it changes whenever the database is reloaded."""
+    return f"""
 **Assumptions**
 - Gross estimate: resting energy is not subtracted (net would use 1.05 kcal/kg/h).
 - MET values come from the 2024 Adult Compendium of Physical Activities (ages 19-59).
 - Menu data comes from NYC DOHMH MenuStat (2017-2018); the app shows 2018.
-- Items with no calorie value (about 17% of rows) are hidden, never treated as zero.
+- Items with no calorie value ({pct_no_calories:.1f}% of item-years) are hidden, never treated as zero.
 - Add-ons, substitutions, upgrades and items under 30 kcal are excluded from meal views.
 """
 
@@ -167,7 +172,7 @@ def render_meal(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=60 + 42 * len(chart), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     st.caption("Gross estimate for a person of the weight chosen in the sidebar.")
 
 
@@ -197,7 +202,7 @@ def render_compare(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=80 + 28 * len(chains), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     top, bottom = st.columns(2)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     top.markdown("**Highest**")
@@ -243,19 +248,25 @@ def render_quality(conn) -> None:
     meals = int(split.loc[split["is_meal"].astype(bool), "items"].sum())
     non_meals = int(split.loc[~split["is_meal"].astype(bool), "items"].sum())
     rejects = q.rejects_by_reason(conn)
-    a, b, c = st.columns(3)
+    cov = q.coverage_by_year(conn)
+    pct_no_calories = pct_without_calories(
+        int(cov["items"].sum()) if not cov.empty else 0,
+        int(cov["with_calories"].sum()) if not cov.empty else 0,
+    )
+
+    a, b, c, d = st.columns(4)
     a.metric("Meals", f"{meals:,}")
     b.metric("Excluded as non-meals", f"{non_meals:,}")
     c.metric("Rejected rows (ETL)", f"{int(rejects['rejected_rows'].sum()):,}")
+    d.metric("No calorie value", f"{pct_no_calories:.1f}%")
 
-    cov = q.coverage_by_year(conn)
     st.subheader("Items with a calorie value, by year")
     fig = px.bar(cov, x="year", y="pct_with_calories", text="pct_with_calories", color_discrete_sequence=[ui.ACCENT])
     fig.update_layout(yaxis_title="% with calories", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     st.subheader("Rejected rows by reason")
     st.dataframe(rejects, hide_index=True, width="stretch")
-    st.markdown(ASSUMPTIONS)
+    st.markdown(assumptions_markdown(pct_no_calories))
 
 
 def main(conn=None) -> None:
