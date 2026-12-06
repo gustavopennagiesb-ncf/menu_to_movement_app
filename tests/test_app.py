@@ -690,6 +690,30 @@ def test_a_blocked_pooler_says_to_wait_as_well_as_to_fix():
     assert "wait a few minutes" in app.BLOCKED_MESSAGE
 
 
+def test_settings_shape_describes_without_revealing():
+    import app
+    from sqlalchemy.engine import URL, create_engine
+
+    engine = create_engine(
+        URL.create(
+            "postgresql+psycopg2",
+            username="postgres.someproject",
+            password="a" * 109,
+            host="aws-1-us-west-2.pooler.supabase.com",
+            port=5432,
+            database="postgres",
+        )
+    )
+    shape = app.settings_shape(engine)
+    assert "password 109 characters" in shape
+    assert "psycopg2" in shape
+    assert "5432" in shape
+    # the values themselves are never in it
+    assert "a" * 20 not in shape
+    assert "someproject" not in shape
+    assert "pooler.supabase.com" not in shape
+
+
 def test_is_auth_error_tells_a_refusal_from_an_unreachable_server():
     import app
 

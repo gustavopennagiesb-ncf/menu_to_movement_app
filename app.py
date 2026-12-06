@@ -268,6 +268,28 @@ def is_blocked_after_failures(exc: BaseException) -> bool:
     return False
 
 
+def settings_shape(engine) -> str:
+    """What the app actually read, with no value in it: driver, and lengths.
+
+    The same settings worked locally and were refused in the cloud, and three rounds of
+    "they must be the same" did not settle it. A length is not a secret and it decides the
+    question in one look: a password cut short by a paste has a different length from the
+    one that works, and a different driver explains a difference the settings cannot.
+    """
+    try:
+        url = engine.url
+        user = url.username or ""
+        password = url.password or ""
+        return (
+            f"Read from the settings: driver {url.drivername}, "
+            f"username {len(user)} characters, password {len(password)} characters, "
+            f"port {url.port}."
+        )
+    except Exception:
+        log.warning("could not describe the engine settings", exc_info=True)
+        return ""
+
+
 def is_auth_error(exc: BaseException) -> bool:
     """True when the server answered and rejected the credentials.
 
@@ -388,6 +410,9 @@ def guarded(label: str, render, *args) -> None:
             st.button("Try again", key=f"retry-{label}")
         elif is_auth_error(exc):
             st.error(AUTH_MESSAGE)
+            engine = getattr(args[0], "engine", None) if args else None
+            if engine is not None:
+                st.caption(settings_shape(engine))
             st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
             st.button("Try again", key=f"retry-auth-{label}")
         elif is_connection_error(exc):
