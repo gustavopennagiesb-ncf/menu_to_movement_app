@@ -22,6 +22,13 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 
 ## Done (Dec 6)
 
+- README finished as the final write-up: a table mapping each rubric category to the files that hold it, a
+  real "Alternatives considered" section, the ETL drift story as evidence, and the performance numbers.
+- Documentation made consistent. `docs/advanced_sql_results.md` still said Supabase had 35,824 meals against
+  35,816 locally; that gap is closed and the local figure, built from the committed scripts, was the right one.
+  Its note about swapped jogging and casual-soccer labels now records that the fix landed in e44e3af.
+  `PROJECT_CONTEXT.md` no longer lists the deleted `05b` snippet, `06_advanced_queries.sql` (it is `07`) or the
+  `is_meal` flag as open, and `CLAUDE.md`'s run order now includes `07`.
 - Video script: `docs/video_script.md`, 7 minutes with timings, what to show and what to say. The
   required length is not recorded anywhere in our notes, so check the course guide before recording.
 - The first deploy came up saying only "The app cannot reach its database". The cause was the Secrets

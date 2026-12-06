@@ -35,7 +35,7 @@ Grading (one team grade): database design and querying 30%, ETL 25%, derived inf
 | `queries.py` | All SQL. Each function takes the connection and returns a DataFrame. User text is always a bound parameter (`:name`), every call sets `ttl`. |
 | `ui.py` | The only place with custom HTML/CSS (hero and result cards). All user text goes through `html.escape`. |
 | `tests/` | pytest. `tests/fakes.py` has fake connections so the whole app is tested without a database. |
-| `sql/` | Scripts for Supabase. Run order: `04_final_schema.sql`, `05_etl.sql` (run twice), `06_is_meal.sql`, `03_queries.sql`. |
+| `sql/` | Scripts for Supabase. Run order: `04_final_schema.sql`, `05_etl.sql` (run twice), `06_is_meal.sql`, `03_queries.sql`, `07_advanced_queries.sql`. See `sql/README.md`. |
 | `data/` | The source CSVs and the Compendium PDF. |
 | `docs/` | `PROJECT_CONTEXT.md` (team plan and task owners), `superpowers/specs` (app design), `superpowers/plans` (implementation plan). |
 

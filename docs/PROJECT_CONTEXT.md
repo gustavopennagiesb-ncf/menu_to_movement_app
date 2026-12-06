@@ -4,7 +4,8 @@ Updated: Dec 4, 2026 · Repo: https://github.com/gustavopennagiesb-ncf/menu_to_m
 
 Team: Gustavo, Pedri, Bruno, Juan Maya
 
-Full reference (schema, ETL and query scripts, verified results): https://claude.ai/artifact/BcCgCGfLWiKCKazG42G8oL
+The scripts and verified results now live in the repository itself: `sql/` and `docs/advanced_sql_results.md`.
+The older working doc is at https://claude.ai/artifact/BcCgCGfLWiKCKazG42G8oL (team only; the repository is the source of truth).
 
 ---
 
@@ -56,13 +57,15 @@ Done and verified on Supabase:
 - 5 working queries in `03_queries.sql`.
 - Minimal Streamlit app that reads Supabase live, now redesigned (four tabs, charts, cards): see `docs/superpowers/specs/2026-12-04-app-visual-design.md`. `is_meal` flag done (35,816 meals, 2,021 non-meals).
 
-Not done yet: indexes and EXPLAIN, materialized view, deploy on Streamlit Community Cloud, video, final write-up (the README has a first draft).
+Not done yet (Dec 6): deploy on Streamlit Community Cloud, record the video, run `07_advanced_queries.sql` once on
+Supabase, and tighten Row Level Security. Indexes with EXPLAIN, the materialized view, the `is_meal` flag and the
+README write-up are done. See `docs/STATUS.md`, which is kept current.
 
 ## 5. Known limitations (must appear in the app and write-up)
 
 - About 17% of loaded items (9,520 of 55,066) have NULL calories. We keep them NULL, never zero, and hide them in the app.
 - Starbucks has 3,849 items in 2017 vs 655 in 2018. Do not compare years for that chain.
-- Some add-ons are classified as meals. Fix with an `is_meal` flag.
+- Some add-ons were classified as meals. Fixed with the `is_meal` flag, recomputed on every ETL run (35,816 meals, 2,021 non-meals).
 - Some protein values are impossible. Derived queries keep the filter `protein * 4 <= calories`.
 - The formula is a gross estimate (it does not subtract resting metabolism). The Compendium covers ages 19-59.
 - Data is from 2017-2018.
@@ -75,7 +78,7 @@ Each person owns one slice of the rubric. Please reply in the group chat with "g
 
 ### Gustavo: Data model and ETL (rubric: design 30%, ETL 25%)
 
-- [x] `is_meal` flag created and validated (`sql/06_is_meal.sql`). Still to do: paste the block from `sql/05b_etl_is_meal_step.sql` into `05_etl.sql` and add the column to `04_final_schema.sql`. (Dec 5)
+- [x] `is_meal` flag created and validated. The column is in `04_final_schema.sql` and `refresh_is_meal()` runs as the last step of `05_etl.sql`; `06_is_meal.sql` holds the tests. The snippet `05b_etl_is_meal_step.sql` was applied and deleted. (Dec 6)
 - [ ] Test edge cases (bad keys, duplicates, NULLs) and re-run the ETL twice, recording the counts. (Dec 6)
 - [ ] Check the 3 missing Compendium activities. (Dec 6)
 - [ ] Deliver: updated `04_final_schema.sql`, `05_etl.sql` and an ETL test log.
@@ -85,7 +88,7 @@ Each person owns one slice of the rubric. Please reply in the group chat with "g
 - [ ] Write a LATERAL query and a materialized view (minutes per item and activity). (Dec 6)
 - [ ] Add indexes. Run `EXPLAIN (ANALYZE, BUFFERS)` before and after. (Dec 6)
 - [ ] Write 5-8 more queries that feed the app. (Dec 7)
-- [ ] Deliver: `06_advanced_queries.sql` and EXPLAIN screenshots with a 2-3 line reading of each.
+- [x] Delivered as `sql/07_advanced_queries.sql`, with the plans and a reading of each in `docs/advanced_sql_results.md`. Still to run once on Supabase.
 
 ### Bruno: Streamlit app (rubric: app 15%)
 

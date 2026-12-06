@@ -8,8 +8,12 @@ every result table) is in [`advanced_sql_output_local.txt`](advanced_sql_output_
 same CSVs and the same scripts (`04_final_schema.sql`, `05_etl.sql` twice, `06_is_meal.sql`). The
 ETL reproduced the Supabase counts exactly (96 restaurants, 37,837 items, 55,066 item-years,
 10,153 rejects, 1,111 activities; second run 0 inserted, 0 updated) and the Big Mac check gives
-49, 62, 66 and 132 minutes. One small difference: `is_meal` gives 35,816 meals locally vs 35,824 on
-Supabase (8 items). Times are the median of five runs with JIT off. On Supabase the times will be
+49, 62, 66 and 132 minutes. `is_meal` gave 35,816 meals locally against 35,824 on Supabase at the
+time, a difference of 8 items. That gap is now closed, and the local number was the right one: the
+Supabase value came from an older manual run of the rule, and recomputing the flag inside the ETL
+brought it to 35,816 as well (see "What the idempotent ETL caught" in the README). Building the
+database from the committed scripts had already produced the correct count. Times are the median
+of five runs with JIT off. On Supabase the times will be
 different, but the plan shapes and buffer counts should be very close. **To do:** run the script
 once in the Supabase SQL Editor and paste the four "after" plans into the PR.
 
@@ -81,6 +85,9 @@ is too large for the Supabase free plan.
 | A8 | Main dish with the most protein per walking minute in each chain | `DISTINCT ON` |
 
 Findings worth flagging to the team: A4 shows clear entry errors in the source (for example
-Friendly's "Buttermilk Pancakes w/ Pork Sausage Links" is 8,020 kcal in 2017 and 970 in 2018), and
-the project docs label the Big Mac numbers as "62 casual soccer, 66 jogging" but the query gives
-62 for jogging (7.5 MET) and 66 for casual soccer (7.0 MET); the numbers are right, the labels are swapped.
+Friendly's "Buttermilk Pancakes w/ Pork Sausage Links" is 8,020 kcal in 2017 and 970 in 2018).
+
+A second finding from this run has since been fixed: the project docs labelled the Big Mac numbers
+as "62 casual soccer, 66 jogging", while the query gives 62 for jogging (7.5 MET) and 66 for casual
+soccer (7.0 MET). The labels were corrected in commit e44e3af, and the test fakes now carry the real
+MET values so a test cannot pass by finding the right number under the wrong activity.
