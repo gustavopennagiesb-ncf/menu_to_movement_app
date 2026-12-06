@@ -22,6 +22,26 @@ Last updated: Dec 6, 2026, 2:50 PM (ET). Update this file in the same pull reque
 
 ## Done (Dec 6)
 
+- **The app is deployed and reachable: https://menutomovementapp.streamlit.app** The URL is in
+  the README. It does not show numbers yet, and the reason is in the next point.
+- The deploy failed three times over, and each failure hid the next one, which is worth writing
+  down because the first message we wrote sent us to the wrong place twice.
+  1. The Secrets panel was empty. The app said only "The app cannot reach its database", so we
+     added a message naming what to paste (fixed Dec 6, commit cc143f5).
+  2. With the Secrets filled in, the page loaded for ever. psycopg2 sets no connect timeout, so
+     an unreachable host is a wait, not an error, and the reader never reaches any message. The
+     engine now has `connect_timeout` and `pool_pre_ping`, and every connection gets a 20 second
+     `statement_timeout`, because a pooler can accept the socket and then never answer.
+  3. The real cause was none of that: **psycopg2 was not installed on the server.** Every other
+     package installed, so `requirements.txt` was being read; psycopg2-binary has no wheel for
+     the newest Python releases, so pip tried to build it from source, needed `pg_config` and
+     failed, while the app still started. We now also require psycopg 3, which has wheels, and
+     `app.available_driver()` uses whichever one is importable. Nothing in the Secrets changed.
+  The app also used to hide the error text, which is right in general (a driver error carries the
+  host and the user) but turned a one-line fix into hours of guessing. A missing module name is
+  not a credential, so that one error now names the module.
+- **What is left is not code: the Supabase project is paused.** Every tab now says so. Opening
+  the project once in Supabase wakes it, and the app should show numbers straight after.
 - An independent read-only audit of `queries.py` and all of `sql/` found a real drift: the five
   graded queries in `03_queries.sql` did not apply `m.is_meal`, while `queries.py` does, so the
   scripts the professor reads and the app answered the same question differently. Q2 reported

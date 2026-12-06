@@ -2,7 +2,11 @@
 
 Final project for IDC 5130, Databases for Data Science (New College of Florida, Fall 2026).
 
-**App:** _add the Streamlit Community Cloud URL here after deploying._
+**App:** https://menutomovementapp.streamlit.app
+
+The Supabase free plan pauses a project after a week without use, and a paused project makes
+every tab say so instead of showing numbers. Open the project once in Supabase before reading
+the app, and before recording anything.
 **Team:** Gustavo Penna Giesbrecht and teammates (team size to be confirmed with the professor).
 
 ### Where to find each part of the work
