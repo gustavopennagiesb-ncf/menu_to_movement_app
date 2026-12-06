@@ -23,3 +23,9 @@ def test_card_activity_escaped():
 
 def test_accent_is_hex_color():
     assert ui.ACCENT.startswith("#") and len(ui.ACCENT) == 7
+
+
+def test_card_tiny_value_shows_less_than_one_not_zero():
+    html = ui.result_card_html(0.4, "Walking")
+    assert "&lt;1" in html
+    assert ">0<" not in html

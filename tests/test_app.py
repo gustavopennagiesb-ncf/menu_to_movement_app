@@ -121,3 +121,25 @@ def test_meal_search_accepts_comma_separated_terms():
     assert "%cycling%" in fakes.SEARCHES and "%swimming%" in fakes.SEARCHES
     assert "%cycling, swimming%" not in fakes.SEARCHES
     assert not any("No activity found" in i.value for i in at.info)
+
+
+NO_DEFAULTS_SCRIPT = """
+import app
+from tests.fakes import NoDefaultsConn
+app.main(NoDefaultsConn())
+"""
+
+
+def test_missing_default_activities_show_message_not_error():
+    at = AppTest.from_string(NO_DEFAULTS_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("default activities" in w.value for w in at.warning)
+    assert [t.label for t in at.tabs] == ["Meal", "Compare chains", "Explore", "Data quality"]
+
+
+def test_blank_explore_search_asks_for_an_activity():
+    at = run()
+    explore_box = [t for t in at.text_input if t.label == "Activity"][0]
+    explore_box.set_value("   ").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("Type an activity" in i.value for i in at.info)
