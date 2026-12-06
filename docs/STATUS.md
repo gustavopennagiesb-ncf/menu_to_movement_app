@@ -17,18 +17,22 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 
 | What | Owner | Notes |
 |---|---|---|
-| Pasting `is_meal` step into `05_etl.sql`, adding the column to `04_final_schema.sql` | Gustavo | Then run the ETL twice and keep the output |
+| Run `04` -> `05` (twice) -> `06` -> `03` in the Supabase SQL Editor and keep the output | Gustavo | The scripts are now all in `sql/`. Not yet run against any database |
 | Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- `sql/` now holds all five scripts: `03_queries.sql`, `04_final_schema.sql` and `05_etl.sql` were copied from
+  Appendices B, C and D of the project doc. `menu_item.is_meal` is part of `04`, and `refresh_is_meal()` moved
+  from `06` to `05` so the ETL calls it as its last step (on a fresh database `05` runs before `06`, so the
+  function has to be defined in `05`). `06` is now the test script for the flag, and the one-off snippet
+  `05b_etl_is_meal_step.sql` was deleted because it is applied. **Not yet run against any database.**
 
 ## Not started (pick one, write your name here first)
 
 | What | Suggested owner |
 |---|---|
-| Copy `03_queries.sql`, `04_final_schema.sql`, `05_etl.sql` from the project doc into `sql/` | Juan Maya |
 | Run the app against Supabase with your own `secrets.toml` and check: McDonald's, Big Mac, 70 kg gives 49, 62, 66, 132 minutes | Bruno |
 | Deploy on Streamlit Community Cloud (Secrets panel) and put the URL in `README.md` | Bruno |
 | Verify the formula and units against the Compendium; document assumptions | Juan Maya |
