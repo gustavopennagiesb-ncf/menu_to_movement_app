@@ -180,8 +180,21 @@ order by r.restaurant_name, top.calories desc;
 -- view keeps the four activities the app shows by default; other activities are computed live.
 -- Minutes are stored for a 70 kg reference person; for any weight w:
 --     minutes(w) = minutes_70kg * 70 / w      (the formula is linear in 1 / weight)
--- Refresh after each ETL run:  refresh materialized view concurrently mv_meal_minutes;
-create materialized view if not exists mv_meal_minutes as
+-- Refresh after each ETL run. Run this one statement **on its own**, not inside this script
+-- and not inside 05_etl.sql:
+--     refresh materialized view concurrently mv_meal_minutes;
+-- PostgreSQL rejects the CONCURRENTLY form inside a transaction, a function or a
+-- multi-command string, and both the Supabase SQL Editor (one implicit transaction per
+-- submission) and the `do $etl$ ... $etl$` block in 05_etl.sql are exactly that. The plain
+-- form further down this script is transaction-safe and is what this script uses.
+--
+-- Dropped and recreated rather than `if not exists`, so that editing the definition above and
+-- re-running this script actually changes the view. With `if not exists` the create is skipped
+-- and the refresh re-runs the OLD definition, which would answer by an outdated meal rule while
+-- every base-table query answers by the current one, and nothing would report an error.
+-- The two indexes below are recreated with it.
+drop materialized view if exists mv_meal_minutes;
+create materialized view mv_meal_minutes as
 select m.menu_item_id,
        r.restaurant_name,
        c.category_name,
@@ -209,7 +222,10 @@ create unique index if not exists idx_mv_meal_minutes_key
 create index if not exists idx_mv_meal_minutes_top
   on mv_meal_minutes (activity_code, restaurant_name, calories desc);
 
-refresh materialized view concurrently mv_meal_minutes;
+-- Plain refresh, not CONCURRENTLY: see the note above the view. This form takes an
+-- ACCESS EXCLUSIVE lock (readers wait) but runs inside a transaction, so the whole script
+-- can be submitted at once in the Supabase SQL Editor.
+refresh materialized view mv_meal_minutes;
 analyze mv_meal_minutes;
 
 -- Check 1: rows = 2018 meals with calories x 4 activities
@@ -304,12 +320,21 @@ order by r.restaurant_name, top.calories desc;
 -- L2. For each default activity, the 5 McDonald's 2018 meals that take the longest to burn
 --     at 70 kg. The outer row (the activity) is passed into the subquery, so the minutes are
 --     computed with that activity's MET and ranked inside it.
+--     The four activities are picked in a CTE instead of a WHERE on the outer table. A
+--     CROSS JOIN LATERAL is evaluated before the outer WHERE, so `from activity a ... where
+--     a.activity_code in (...)` would run the McDonald's top-5 scan 1,111 times and throw
+--     1,107 of the results away. Same answer, 4 executions instead of 1,111.
+with act as (
+  select activity_code, activity_description, met_value
+  from activity
+  where activity_code in ('15605', '15610', '12020', '17160')
+)
 select a.activity_description,
        a.met_value,
        worst.item_name,
        worst.calories,
        worst.minutes_70kg
-from activity a
+from act a
 cross join lateral (
   select i.item_name,
          i.calories,
@@ -323,7 +348,6 @@ cross join lateral (
   order by i.calories desc, i.item_name
   limit 5
 ) worst
-where a.activity_code in ('15605', '15610', '12020', '17160')
 order by a.met_value desc, worst.minutes_70kg desc;
 
 -- L3. "What can I eat for one hour of jogging?" For each restaurant, the main dish whose calories

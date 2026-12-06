@@ -15,7 +15,10 @@ brought it to 35,816 as well (see "What the idempotent ETL caught" in the README
 database from the committed scripts had already produced the correct count. Times are the median
 of five runs with JIT off. On Supabase the times will be
 different, but the plan shapes and buffer counts should be very close. **To do:** run the script
-once in the Supabase SQL Editor and paste the four "after" plans into the PR.
+once in the Supabase SQL Editor and paste the four "after" plans into the PR. The local run went
+through `psql -f`, which commits each statement on its own; the script has since been changed so
+that the same run works in the SQL Editor, which submits everything as one transaction (see the
+note on `CONCURRENTLY` below).
 
 ## 1. Indexes: before and after
 
@@ -60,6 +63,14 @@ is too large for the Supabase free plan.
 - Checks in the script: row count equals meals × 4, and the Big Mac gives 49, 62, 66 and 132 minutes.
 - A unique index on `(menu_item_id, activity_code)` allows `refresh materialized view concurrently`,
   so the app can keep reading while it refreshes. It should be refreshed after each ETL run.
+  **The `CONCURRENTLY` form has to be submitted on its own.** PostgreSQL rejects it inside a
+  transaction, a function or a multi-command string, and the Supabase SQL Editor sends the whole
+  buffer as one transaction, as does the `do $etl$ ... $etl$` block in `05_etl.sql`. So the script
+  itself uses the plain `refresh materialized view`, which is transaction-safe, and the
+  `CONCURRENTLY` form is a separate statement for whoever refreshes the view after an ETL run.
+  The view is also dropped and recreated rather than created with `if not exists`: with
+  `if not exists` an edited definition is skipped silently and the refresh re-runs the old one,
+  so the view would answer by a stale meal rule while every base-table query used the current one.
 - The same per-chain average from the view took 6.4 ms vs 19.6 ms from the base tables (304 vs
   1,599 buffers).
 

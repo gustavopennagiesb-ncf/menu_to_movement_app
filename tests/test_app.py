@@ -134,6 +134,79 @@ app.main(OtherCoverageConn())
     assert "about 17%" not in text and "17.3%" not in text
 
 
+def test_items_that_differ_in_nothing_the_app_shows_still_get_apart_labels():
+    import pandas as pd
+
+    import app
+
+    same = pd.DataFrame(
+        {"menu_item_id": [7, 9], "item_name": ["Onion Rings", "Onion Rings"], "calories": [410.0, 410.0]}
+    )
+    labels = app.item_labels(same)
+    assert len(set(labels.values())) == 2
+    assert all("id" in label for label in labels.values())
+
+    # an item whose label is already unique is left alone: no id clutter
+    apart = pd.DataFrame(
+        {"menu_item_id": [1, 2], "item_name": ["Big Mac", "Big Mac"], "calories": [540.0, 560.0]}
+    )
+    assert app.item_labels(apart) == {1: "Big Mac (540 kcal)", 2: "Big Mac (560 kcal)"}
+
+
+def test_the_selector_shows_both_of_two_identical_items():
+    script = """
+import app
+from tests.fakes import SameLabelConn
+app.main(SameLabelConn())
+"""
+    at = AppTest.from_string(script, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    item_select = [s for s in at.selectbox if s.label == "Menu item"][0]
+    assert len(item_select.options) == 2
+    assert len(set(item_select.options)) == 2
+
+
+def test_tables_do_not_show_database_column_names():
+    at = run()
+    headings = set()
+    for frame in at.dataframe:
+        headings.update(frame.value.columns)
+    assert headings
+    assert not {"restaurant_name", "item_name", "median_kcal", "rejected_rows"} & headings
+    assert "Chain" in headings
+
+
+def test_the_quality_tab_names_the_starbucks_limitation():
+    text = all_text(run())
+    assert "Starbucks" in text
+    assert "3,849" in text and "655" in text
+
+
+def test_zero_calorie_rows_are_not_counted_as_usable():
+    # count(calories) counts non-NULL, so a row recorded as 0 kcal is "with a calorie
+    # value" but is excluded by every meal view, which requires calories > 0. The chart
+    # must show the usable share, and the 0 kcal rows must be counted somewhere.
+    script = """
+import app
+from tests.fakes import ZeroCalorieConn
+app.main(ZeroCalorieConn())
+"""
+    at = AppTest.from_string(script, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    text = all_text(at)
+    assert "100 item-years" in text  # 50 + 50 rows recorded as 0 kcal
+    assert "above zero" in text.lower()  # the page says which share it is showing
+    # the headline metric is still the NULL share, which is 0% for this connection
+    assert "0.0%" in [m.value for m in at.metric]
+
+
+def test_the_quality_chart_plots_the_usable_share():
+    # AppTest cannot read a Plotly figure, so this checks the column the chart is given
+    import app
+
+    assert app.QUALITY_CHART_COLUMN == "pct_usable"
+
+
 def test_explore_ceiling_and_results():
     at = run()
     values = [m.value for m in at.metric]

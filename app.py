@@ -14,6 +14,26 @@ from calc import game_equivalent, max_kcal_for_budget, minutes_needed, pct_witho
 
 log = logging.getLogger(__name__)
 
+# Which coverage share the Data quality chart plots. `pct_with_calories` counts non-NULL
+# values and would overstate what the app can use, because rows recorded as 0 kcal have a
+# value and are still excluded everywhere by `calories > 0`.
+QUALITY_CHART_COLUMN = "pct_usable"
+
+# Column headings for the tables. The queries use database names, which are the right
+# names in SQL and in the write-up; a reader of the app should not have to read them.
+COLUMN_TITLES = {
+    "restaurant_name": "Chain",
+    "item_name": "Item",
+    "calories": "Calories",
+    "minutes": "Minutes",
+    "median_kcal": "Median kcal",
+    "items": "Items",
+    "year": "Year",
+    "reason": "Reason",
+    "source_table": "Source table",
+    "rejected_rows": "Rejected rows",
+}
+
 DB_DOWN_MESSAGE = (
     "The database is not responding. The Supabase free plan pauses a project after a week "
     "without use, so this is usually temporary."
@@ -62,6 +82,22 @@ SHORT_NAMES = {
     "17160": "Walking",
 }
 JOGGING_CODE = "12020"
+
+def item_labels(items: pd.DataFrame) -> dict:
+    """One label per menu item, unique even when two items share a name and a calorie value.
+
+    MenuStat keeps items apart that differ only in something this app does not show (a
+    size, a preparation), so two rows can produce the same label. Two identical options
+    in a selector give the reader no way to know which one they picked, and no way to
+    get back to the other, so a repeated label carries its item id.
+    """
+    base = {
+        int(i): f"{n} ({c:,.0f} kcal)"
+        for i, n, c in zip(items["menu_item_id"], items["item_name"], items["calories"])
+    }
+    repeated = {label for label in base.values() if list(base.values()).count(label) > 1}
+    return {i: (f"{label}  ·  id {i}" if label in repeated else label) for i, label in base.items()}
+
 
 def assumptions_markdown(pct_no_calories: float) -> str:
     """The assumptions shown under the Data quality tab.
@@ -149,10 +185,7 @@ def render_meal(conn, weight_kg: int) -> None:
         st.warning("No meals with calorie data for this restaurant in 2018.")
         return
 
-    labels = {
-        int(i): f"{n} ({c:,.0f} kcal)"
-        for i, n, c in zip(items["menu_item_id"], items["item_name"], items["calories"])
-    }
+    labels = item_labels(items)
     item_id = right.selectbox("Menu item", list(labels), format_func=lambda i: labels[i])
     row = items[items["menu_item_id"] == item_id].iloc[0]
     kcal = float(row["calories"])
@@ -229,9 +262,11 @@ def render_compare(conn, weight_kg: int) -> None:
     top, bottom = st.columns(2)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     top.markdown("**Highest**")
-    top.dataframe(chains.head(5)[cols], hide_index=True, width="stretch")
+    top.dataframe(chains.head(5)[cols].rename(columns=COLUMN_TITLES), hide_index=True, width="stretch")
     bottom.markdown("**Lowest**")
-    bottom.dataframe(chains.tail(5).iloc[::-1][cols], hide_index=True, width="stretch")
+    bottom.dataframe(
+        chains.tail(5).iloc[::-1][cols].rename(columns=COLUMN_TITLES), hide_index=True, width="stretch"
+    )
     st.caption("Main dishes only (entrees, burgers, sandwiches, pizza), chains with at least 20 items, 2018.")
 
 
@@ -262,7 +297,7 @@ def render_explore(conn, weight_kg: int) -> None:
         return
     items = items.copy()
     items["minutes"] = [round(minutes_needed(float(k), met, weight_kg)) for k in items["calories"]]
-    st.dataframe(items, hide_index=True, width="stretch")
+    st.dataframe(items.rename(columns=COLUMN_TITLES), hide_index=True, width="stretch")
     st.caption("Closest to the budget first; up to 50 meals.")
 
 
@@ -283,13 +318,35 @@ def render_quality(conn) -> None:
     c.metric("Rejected rows (ETL)", f"{int(rejects['rejected_rows'].sum()):,}")
     d.metric("No calorie value", f"{pct_no_calories:.1f}%")
 
-    st.subheader("Items with a calorie value, by year")
-    fig = px.bar(cov, x="year", y="pct_with_calories", text="pct_with_calories", color_discrete_sequence=[ui.ACCENT])
-    fig.update_layout(yaxis_title="% with calories", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
+    st.subheader("Items with a calorie value above zero, by year")
+    fig = px.bar(
+        cov,
+        x="year",
+        y=QUALITY_CHART_COLUMN,
+        text=QUALITY_CHART_COLUMN,
+        color_discrete_sequence=[ui.ACCENT],
+    )
+    fig.update_layout(yaxis_title="% usable", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
     st.plotly_chart(fig)
+    zeros = int(cov["zero_calories"].sum()) if not cov.empty else 0
+    st.caption(
+        f"Above zero, not just present: {zeros:,} item-years record exactly 0 kcal. They have a "
+        "value, so they are not part of the share without a calorie value, but every other tab "
+        "requires `calories > 0` and leaves them out."
+    )
     st.subheader("Rejected rows by reason")
-    st.dataframe(rejects, hide_index=True, width="stretch")
+    st.dataframe(rejects.rename(columns=COLUMN_TITLES), hide_index=True, width="stretch")
+    st.caption(
+        "Nothing is dropped silently: every rejected row is kept in `etl_rejects` with a reason, "
+        "and each ETL run checks that rows read equals rows loaded plus rows rejected."
+    )
     st.markdown(assumptions_markdown(pct_no_calories))
+    st.markdown(
+        "**One chain cannot be compared across years.** Starbucks has 3,849 items in 2017 "
+        "against 655 in 2018, which is a change in how the chain was surveyed, not a change "
+        "to its menu. Every query that compares the two years leaves Starbucks out; the app "
+        "itself shows 2018 only, so nothing on the other tabs depends on this."
+    )
 
 
 def main(conn=None) -> None:
