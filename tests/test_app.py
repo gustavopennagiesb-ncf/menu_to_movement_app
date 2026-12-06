@@ -447,6 +447,87 @@ def test_a_query_error_that_is_not_the_network_shows_its_own_message():
     assert "Big Mac" in all_text(at)
 
 
+# ===== a query that connects and then never answers =====
+
+
+class FakeCursor:
+    def __init__(self, store, fail=False):
+        self.store = store
+        self.fail = fail
+
+    def execute(self, sql):
+        if self.fail:
+            raise RuntimeError("this pooler does not allow it")
+        self.store.append(sql)
+
+    def close(self):
+        pass
+
+
+class FakeRawConn:
+    """Stands in for the psycopg2 connection the pool hands to the connect event."""
+
+    def __init__(self, fail=False):
+        self.executed = []
+        self.commits = 0
+        self.fail = fail
+
+    def cursor(self):
+        return FakeCursor(self.executed, self.fail)
+
+    def commit(self):
+        self.commits += 1
+
+
+def test_every_new_connection_gets_a_query_time_limit():
+    import app
+
+    raw = FakeRawConn()
+    app.apply_session_settings(raw)
+    assert raw.executed == [f"set statement_timeout = {app.STATEMENT_TIMEOUT_MS}"]
+    assert raw.commits == 1  # the event runs outside a transaction, so it has to commit
+
+
+def test_a_pooler_that_refuses_the_time_limit_does_not_break_the_app():
+    # without the limit the worst case is the slow page we already had, which is not
+    # a reason to take the app down
+    import app
+
+    app.apply_session_settings(FakeRawConn(fail=True))
+
+
+def test_a_cancelled_query_is_not_reported_as_an_unreachable_database():
+    import app
+
+    cancelled = Exception("canceling statement due to statement timeout")
+    assert app.is_query_timeout(cancelled)
+    # This is why the order matters: the driver raises OperationalError for a cancelled
+    # query too, and _CONNECTION_MARKERS matches that class name, so asking
+    # is_connection_error first would report every slow query as a database that is down.
+    from sqlalchemy.exc import OperationalError
+
+    wrapped = OperationalError("select 1", {}, cancelled)
+    assert app.is_connection_error(wrapped)
+    assert app.is_query_timeout(wrapped)
+    assert not app.is_query_timeout(Exception("could not translate host name"))
+    assert not app.is_query_timeout(Exception("Missing SQL DB connection configuration"))
+
+
+TIMEOUT_SCRIPT = """
+import app
+from tests.fakes import QueryTimeoutConn
+app.main(QueryTimeoutConn())
+"""
+
+
+def test_a_cancelled_query_says_so_instead_of_blaming_the_network():
+    at = AppTest.from_string(TIMEOUT_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    errors = " ".join(e.value for e in at.error)
+    assert "took too long" in errors
+    assert "not responding" not in errors
+
+
 def test_is_connection_error_recognises_a_paused_or_unreachable_database():
     import app
 

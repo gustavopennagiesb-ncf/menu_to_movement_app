@@ -28,13 +28,43 @@ QUALITY_CHART_COLUMN = "pct_usable"
 # hand out a dead one.
 #
 # Nothing here is a credential: these are engine settings, and they do not depend on what is
-# in the Secrets panel. We do not pass `options` (for a server-side statement_timeout)
-# because the Supabase transaction pooler rejects startup options, and someone pointing the
-# app at port 6543 by mistake should get our message, not a second failure on top of it.
+# in the Secrets panel.
 ENGINE_KWARGS = {
     "connect_args": {"connect_timeout": 10},
     "pool_pre_ping": True,
 }
+
+# `connect_timeout` above only covers opening the socket. A pooler can accept the connection
+# and then never answer the query, and to the reader that is the same page that never loads.
+# A server-side statement_timeout turns it into an error a tab can report instead.
+STATEMENT_TIMEOUT_MS = 20_000
+
+
+def apply_session_settings(dbapi_conn) -> None:
+    """Put a time limit on every query of one raw connection.
+
+    Set per connection rather than through `options` in the connection string, because the
+    Supabase transaction pooler rejects startup options: on port 6543 that would stop the
+    app from connecting at all, and someone who picked the wrong port should get our
+    message, not a second failure on top of it.
+
+    Failing to set the limit must never take the app down. Without it the worst case is the
+    slow page we already had, so the error goes to the server log and the app carries on.
+    """
+    try:
+        cur = dbapi_conn.cursor()
+        cur.execute(f"set statement_timeout = {STATEMENT_TIMEOUT_MS}")
+        cur.close()
+        dbapi_conn.commit()  # the event runs on the raw connection, outside any transaction
+    except Exception:
+        log.warning("could not set statement_timeout on a new connection", exc_info=True)
+
+
+def limit_query_time(engine) -> None:
+    """Apply `apply_session_settings` to every connection the pool opens from now on."""
+    from sqlalchemy import event
+
+    event.listen(engine, "connect", lambda dbapi_conn, _record: apply_session_settings(dbapi_conn))
 
 # Column headings for the tables. The queries use database names, which are the right
 # names in SQL and in the write-up; a reader of the app should not have to read them.
@@ -92,6 +122,21 @@ _CONNECTION_MARKERS = (
     "name or service not known",
 )
 
+# A query that ran too long and was cancelled by STATEMENT_TIMEOUT_MS. This has to be
+# checked before _CONNECTION_MARKERS, which matches the OperationalError class name and
+# would otherwise report a slow query as an unreachable database.
+_TIMEOUT_MARKERS = (
+    "querycanceled",
+    "canceling statement",
+    "statement timeout",
+)
+
+TIMEOUT_MESSAGE = (
+    "The database took too long to answer, so the request was cancelled rather than left "
+    "to hang. This usually means the Supabase project is waking up from its paused state; "
+    "it is often fine on a second try."
+)
+
 SHORT_NAMES = {
     "15605": "Competitive soccer",
     "15610": "Casual soccer",
@@ -145,6 +190,22 @@ def is_connection_error(exc: BaseException) -> bool:
     return False
 
 
+def is_query_timeout(exc: BaseException) -> bool:
+    """True when the database cancelled the query for taking too long.
+
+    Walks the chain of causes like `is_connection_error`, and must be asked first: the
+    driver raises OperationalError for this too, and that class name alone reads as an
+    unreachable database."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        text = f"{type(exc).__name__} {exc}".lower()
+        if any(marker in text for marker in _TIMEOUT_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def is_missing_secrets(exc: BaseException) -> bool:
     """True when the app was never given connection settings, rather than failing to use them."""
     text = f"{type(exc).__name__} {exc}".lower()
@@ -161,7 +222,11 @@ def guarded(label: str, render, *args) -> None:
         render(*args)
     except Exception as exc:
         log.exception("tab %r failed", label)
-        if is_connection_error(exc):
+        if is_query_timeout(exc):
+            st.error(TIMEOUT_MESSAGE)
+            st.caption(f"Error type: {type(exc).__name__}.")
+            st.button("Try again", key=f"retry-{label}")
+        elif is_connection_error(exc):
             st.error(DB_DOWN_MESSAGE)
             st.caption(
                 "Opening the project once in Supabase wakes it up. "
@@ -375,6 +440,7 @@ def main(conn=None) -> None:
     if conn is None:
         try:
             conn = st.connection("sql", **ENGINE_KWARGS)
+            limit_query_time(conn.engine)
         except Exception as exc:
             log.exception("could not open the database connection")
             if is_missing_secrets(exc):

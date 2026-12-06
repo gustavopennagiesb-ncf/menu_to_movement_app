@@ -151,6 +151,19 @@ class OtherCoverageConn(AppFakeConn):
         return super().query(sql, params, ttl)
 
 
+class QueryTimeoutConn:
+    """Connects, then never answers: the query is cancelled by statement_timeout.
+
+    This is the failure connect_timeout does not catch, because the socket opened."""
+
+    def query(self, sql, params=None, ttl=None):
+        raise OperationalError(
+            "select 1",
+            {},
+            Exception("canceling statement due to statement timeout"),
+        )
+
+
 class SameLabelConn(AppFakeConn):
     """Two different items with the same name AND the same calorie value.
 
