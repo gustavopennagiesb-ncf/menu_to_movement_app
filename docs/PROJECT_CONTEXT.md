@@ -23,7 +23,7 @@ Full reference (schema, ETL and query scripts, verified results): https://claude
 | NYC DOHMH MenuStat Historical CSV | 65,219 rows, 49 columns, years 2017-2018, 96 restaurant chains |
 | 2024 Adult Compendium of Physical Activities | 1,111 activities with MET values (parsed from PDF to `compendium_2024.csv`) |
 
-**Example check (Big Mac, McDonald's, 2018, 70 kg):** 49 min competitive soccer, 62 min casual soccer, 66 min jogging, 132 min walking.
+**Example check (Big Mac, McDonald's, 2018, 70 kg):** 49 min competitive soccer, 62 min jogging, 66 min casual soccer, 132 min walking.
 
 ## 2. Grading rubric
 

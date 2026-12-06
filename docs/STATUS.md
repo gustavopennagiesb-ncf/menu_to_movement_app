@@ -44,4 +44,4 @@ Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 - Result cards can show "0 minutes" for items with a very low 2018 calorie value; show "<1".
 - Same-name items with the same calories look identical in the item menu; add the category or id to the label.
 - Data quality tab: compute the "about 17% without calories" share live and add the Starbucks 2017 vs 2018 limitation.
-- Test fakes: make them closer to the real MET values.
+- Test fakes: make them closer to the real MET values (real: jogging 12020 = 7.5, casual soccer 15610 = 7.0; the fake jogging row uses 7.0).
