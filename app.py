@@ -61,7 +61,11 @@ def render_meal(conn, weight_kg: int) -> None:
 
     st.markdown(ui.hero_html(row["item_name"], kcal, restaurant), unsafe_allow_html=True)
 
-    defaults = _with_minutes(q.default_activities(conn), kcal, weight_kg)
+    default_rows = q.default_activities(conn)
+    if default_rows.empty:
+        st.warning("The default activities are missing from the database, so no minutes can be shown.")
+        return
+    defaults = _with_minutes(default_rows, kcal, weight_kg)
     cols = st.columns(len(defaults))
     for col, (_, a) in zip(cols, defaults.iterrows()):
         col.markdown(ui.result_card_html(a["minutes"], a["activity"]), unsafe_allow_html=True)
@@ -97,6 +101,9 @@ def render_meal(conn, weight_kg: int) -> None:
 
 def render_compare(conn, weight_kg: int) -> None:
     defaults = q.default_activities(conn)
+    if defaults.empty:
+        st.warning("The default activities are missing from the database, so chains cannot be compared.")
+        return
     names = {r["activity_code"]: _short(r["activity_code"], r["activity_description"]) for _, r in defaults.iterrows()}
     code = st.selectbox("Activity", list(names), format_func=lambda c: names[c], index=list(names).index(JOGGING_CODE) if JOGGING_CODE in names else 0)
     met = float(defaults.loc[defaults["activity_code"] == code, "met_value"].iloc[0])
@@ -131,7 +138,10 @@ def render_compare(conn, weight_kg: int) -> None:
 def render_explore(conn, weight_kg: int) -> None:
     left, mid, right = st.columns(3)
     term = left.text_input("Activity", "jogging")
-    found = q.search_activities(conn, term.strip() or "jogging")
+    if not term.strip():
+        st.info("Type an activity to search, for example jogging or swimming.")
+        return
+    found = q.search_activities(conn, term.strip())
     if found.empty:
         st.info("No activity found. Try another word.")
         return

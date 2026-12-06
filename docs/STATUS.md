@@ -20,6 +20,10 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 | Pasting `is_meal` step into `05_etl.sql`, adding the column to `04_final_schema.sql` | Gustavo | Then run the ETL twice and keep the output |
 | Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
+## Done (Dec 5)
+
+- Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+
 ## Not started (pick one, write your name here first)
 
 | What | Suggested owner |
@@ -39,9 +43,6 @@ Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 
 ## Deferred minor items from the code review (open for anyone, mention it here when you take one)
 
-- Guard against missing default activities (`default_activities` returning no rows) in the Meal and Compare tabs.
-- Explore tab: show "Type an activity" instead of silently searching "jogging" when the box is empty.
-- Result cards can show "0 minutes" for items with a very low 2018 calorie value; show "<1".
 - Same-name items with the same calories look identical in the item menu; add the category or id to the label.
 - Data quality tab: compute the "about 17% without calories" share live and add the Starbucks 2017 vs 2018 limitation.
 - Test fakes: make them closer to the real MET values (real: jogging 12020 = 7.5, casual soccer 15610 = 7.0; the fake jogging row uses 7.0).

@@ -103,3 +103,12 @@ class EmptyConn(AppFakeConn):
         if "r.restaurant_name = :r" in flat and "menu_item_id, i.item_name" in flat:
             return pd.DataFrame(columns=["menu_item_id", "item_name", "calories"])
         return super().query(sql, params, ttl)
+
+
+class NoDefaultsConn(AppFakeConn):
+    """The four default activities are missing from the database."""
+
+    def query(self, sql, params=None, ttl=None):
+        if "activity_code in" in sql:
+            return pd.DataFrame(columns=["activity_code", "activity_description", "met_value"])
+        return super().query(sql, params, ttl)

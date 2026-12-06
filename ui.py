@@ -43,9 +43,10 @@ def hero_html(item_name: str, kcal: float, restaurant: str) -> str:
 
 
 def result_card_html(minutes: float, activity: str) -> str:
+    shown = "&lt;1" if 0 < minutes < 0.5 else f"{round(minutes):,}"
     return (
         '<div class="m2m-card">'
-        f'<div class="m2m-minutes">{round(minutes):,}</div>'
+        f'<div class="m2m-minutes">{shown}</div>'
         '<div class="m2m-unit">minutes</div>'
         f'<div class="m2m-activity">{escape(activity)}</div>'
         "</div>"
