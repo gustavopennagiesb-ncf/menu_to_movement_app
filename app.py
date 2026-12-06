@@ -81,9 +81,14 @@ COLUMN_TITLES = {
     "rejected_rows": "Rejected rows",
 }
 
+# Two causes look identical from here, so the message names both instead of asserting one.
+# We spent an afternoon on the first explanation while the project was healthy all along and
+# the host pointed at a pooler in another region.
 DB_DOWN_MESSAGE = (
-    "The database is not responding. The Supabase free plan pauses a project after a week "
-    "without use, so this is usually temporary."
+    "The database is not responding. Either the Supabase project is paused (the free plan "
+    "pauses after a week without use) or the host is wrong. A pooler host carries its "
+    "region, as in `aws-0-us-west-2.pooler.supabase.com`, and the one for another region "
+    "accepts the connection and never answers."
 )
 
 # Shown when the app has no connection settings at all, which on Streamlit Community

@@ -493,7 +493,11 @@ def test_paused_database_never_shows_the_host_or_the_user():
     text = all_text(run_down())
     assert FAKE_HOST not in text
     assert FAKE_USER not in text
-    assert "supabase.co" not in text
+    # Nothing from the exception at all: "pausedproject" is the part of the fake host and
+    # the fake user that only the error text carries. We check that rather than the whole
+    # domain, because our own message names a generic pooler host on purpose, to show what
+    # a host of the right region looks like.
+    assert "pausedproject" not in text
 
 
 def test_paused_database_names_the_exception_type_for_the_team():
