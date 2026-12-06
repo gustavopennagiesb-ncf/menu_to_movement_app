@@ -19,7 +19,7 @@ restaurant, in minutes), **Explore** (the reverse question: which meals fit in 3
 **Data quality** (what the data covers and what was left out). Every number comes from a live query to a PostgreSQL
 database on Supabase.
 
-Example (Big Mac, McDonald's, 2018, 70 kg): 49 min of competitive soccer, 62 min of casual soccer, 66 min of jogging, 132 min of walking.
+Example (Big Mac, McDonald's, 2018, 70 kg): 49 min of competitive soccer, 62 min of jogging, 66 min of casual soccer, 132 min of walking.
 
 ## 2. How does the data become useful information?
 
