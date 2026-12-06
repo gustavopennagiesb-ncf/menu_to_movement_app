@@ -168,6 +168,29 @@ def test_a_missing_driver_names_the_module_and_blames_the_right_file():
     assert "not responding" not in errors
 
 
+def test_the_app_falls_back_to_the_other_driver_when_psycopg2_is_absent(monkeypatch):
+    # psycopg2-binary is the one package that fails to install on a Python version with
+    # no wheel for it, so the app must be able to use psycopg 3 instead without anybody
+    # editing the Secrets panel
+    import importlib.util
+
+    import app
+
+    def only(available):
+        # a stand-in spec, because psycopg 3 need not be installed to run the tests
+        return lambda name, *a, **k: object() if name in available else None
+
+    monkeypatch.setattr(importlib.util, "find_spec", only({"psycopg2", "psycopg"}))
+    assert app.available_driver() is None  # psycopg2 present: leave SQLAlchemy's default
+
+    monkeypatch.setattr(importlib.util, "find_spec", only({"psycopg"}))
+    assert app.available_driver() == "psycopg"
+
+    monkeypatch.setattr(importlib.util, "find_spec", only(set()))
+    # neither one: that is the deployment problem, reported as itself
+    assert app.available_driver() is None
+
+
 def test_missing_module_name_finds_the_module_through_a_wrapper():
     import app
 

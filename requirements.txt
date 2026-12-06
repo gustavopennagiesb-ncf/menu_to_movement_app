@@ -5,8 +5,12 @@ streamlit>=1.50,<2
 plotly>=5.20
 pandas>=2.0
 sqlalchemy>=2.0
-# The PostgreSQL driver SQLAlchemy imports as `psycopg2`. Without it the app cannot open a
-# connection at all, whatever is in the Secrets panel. 2.9.10 is the first release with
-# wheels for Python 3.13; older ones try to build from source and need pg_config.
+# Two PostgreSQL drivers on purpose, because the deploy failed on exactly this.
+# psycopg2-binary has no wheel for the newest Python releases: pip then tries to build it
+# from source, needs pg_config, and fails, while every other package installs. The app
+# still starts and only says ModuleNotFoundError at runtime. psycopg (version 3) ships
+# wheels for the newer versions, so whichever Python the build image uses, one of these
+# two works. app.available_driver() picks the one that is actually importable.
 psycopg2-binary>=2.9.10
+psycopg[binary]>=3.2
 pytest

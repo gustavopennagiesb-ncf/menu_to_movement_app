@@ -144,6 +144,28 @@ DRIVER_MISSING_MESSAGE = (
 )
 
 
+def available_driver():
+    """The PostgreSQL driver that is actually installed, named as SQLAlchemy names it.
+
+    `postgresql://` means psycopg2 to SQLAlchemy, and psycopg2-binary has no wheel for the
+    newest Python releases, so on some build images it is the one package that fails to
+    install while the rest succeed. requirements.txt asks for psycopg (version 3) as well;
+    this returns "psycopg" when that is the one present, so the app connects anyway without
+    anybody editing the Secrets panel.
+
+    Returns None when psycopg2 is there, which leaves SQLAlchemy's own default alone, and
+    also when neither is: that is the deployment problem DRIVER_MISSING_MESSAGE describes,
+    and it should be reported as itself rather than hidden behind a second failure.
+    """
+    import importlib.util
+
+    if importlib.util.find_spec("psycopg2") is not None:
+        return None
+    if importlib.util.find_spec("psycopg") is not None:
+        return "psycopg"
+    return None
+
+
 def missing_module_name(exc: BaseException):
     """The module a ModuleNotFoundError is about, or None if that is not what went wrong.
 
@@ -462,7 +484,13 @@ def main(conn=None) -> None:
 
     if conn is None:
         try:
-            conn = st.connection("sql", **ENGINE_KWARGS)
+            kwargs = dict(ENGINE_KWARGS)
+            driver = available_driver()
+            if driver:
+                # only when psycopg2 is missing, so a `driver` set in the Secrets panel
+                # is left alone in every other case
+                kwargs["driver"] = driver
+            conn = st.connection("sql", **kwargs)
             limit_query_time(conn.engine)
         except Exception as exc:
             log.exception("could not open the database connection")
