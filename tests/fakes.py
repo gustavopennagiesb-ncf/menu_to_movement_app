@@ -151,6 +151,20 @@ class OtherCoverageConn(AppFakeConn):
         return super().query(sql, params, ttl)
 
 
+class BadPasswordConn:
+    """The server answered and refused the credentials: host and port are right."""
+
+    def query(self, sql, params=None, ttl=None):
+        raise OperationalError(
+            "select 1",
+            {},
+            Exception(
+                f'connection to server at "{FAKE_HOST}", port 5432 failed: FATAL: '
+                f'password authentication failed for user "{FAKE_USER}"'
+            ),
+        )
+
+
 class QueryTimeoutConn:
     """Connects, then never answers: the query is cancelled by statement_timeout.
 

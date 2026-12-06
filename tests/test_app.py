@@ -634,6 +634,43 @@ def test_a_cancelled_query_says_so_instead_of_blaming_the_network():
     assert "not responding" not in errors
 
 
+# ===== the server answered and refused the credentials =====
+
+BAD_PASSWORD_SCRIPT = """
+import app
+from tests.fakes import BadPasswordConn
+app.main(BadPasswordConn())
+"""
+
+
+def test_refused_credentials_are_not_reported_as_an_unreachable_database():
+    # the server answering is the whole point: the host and the port are right, and
+    # telling the reader to go wake the project sends them to the wrong place
+    at = AppTest.from_string(BAD_PASSWORD_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    errors = " ".join(e.value for e in at.error)
+    assert "refused the username or the password" in errors
+    assert "paused" not in errors
+    # and it still never shows who was refused
+    from tests.fakes import FAKE_HOST, FAKE_USER
+
+    text = all_text(at)
+    assert FAKE_HOST not in text and FAKE_USER not in text and "pausedproject" not in text
+
+
+def test_is_auth_error_tells_a_refusal_from_an_unreachable_server():
+    import app
+
+    for message in (
+        'password authentication failed for user "postgres.x"',
+        "FATAL: (ENOTFOUND) tenant/user postgres.x not found",
+        "no password supplied",
+    ):
+        assert app.is_auth_error(Exception(message)), message
+    assert not app.is_auth_error(Exception("could not translate host name"))
+    assert not app.is_auth_error(Exception("connection refused"))
+
+
 def test_is_connection_error_recognises_a_paused_or_unreachable_database():
     import app
 

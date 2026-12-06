@@ -223,6 +223,39 @@ def missing_module_name(exc: BaseException):
     return None
 
 
+# The server answered and refused us, which is a different fix from an unreachable server.
+_AUTH_MARKERS = (
+    "password authentication failed",
+    "authentication failed",
+    "no password supplied",
+    "role \"",
+    "tenant or user not found",
+    "tenant/user",
+)
+
+AUTH_MESSAGE = (
+    "The database refused the username or the password. The server itself answered, so the "
+    "host and the port are right and only the credentials are wrong. In Supabase the "
+    "username is `postgres.` followed by the project ref, and the password is the database "
+    "password, which is not the account password and can be reset under Connect."
+)
+
+
+def is_auth_error(exc: BaseException) -> bool:
+    """True when the server answered and rejected the credentials.
+
+    Asked before `is_connection_error`, which matches the OperationalError class name and
+    would otherwise send the reader off to wake a project that is already awake."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        text = f"{exc}".lower()
+        if any(marker in text for marker in _AUTH_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 SHORT_NAMES = {
     "15605": "Competitive soccer",
     "15610": "Casual soccer",
@@ -312,6 +345,10 @@ def guarded(label: str, render, *args) -> None:
             st.error(TIMEOUT_MESSAGE)
             st.caption(f"Error type: {type(exc).__name__}.")
             st.button("Try again", key=f"retry-{label}")
+        elif is_auth_error(exc):
+            st.error(AUTH_MESSAGE)
+            st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
+            st.button("Try again", key=f"retry-auth-{label}")
         elif is_connection_error(exc):
             st.error(DB_DOWN_MESSAGE)
             st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
@@ -539,6 +576,9 @@ def main(conn=None) -> None:
             elif is_missing_secrets(exc):
                 st.error(SECRETS_MISSING_MESSAGE)
                 st.caption(f"Error type: {type(exc).__name__}.")
+            elif is_auth_error(exc):
+                st.error(AUTH_MESSAGE)
+                st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
             elif is_connection_error(exc):
                 st.error(DB_DOWN_MESSAGE)
                 st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
