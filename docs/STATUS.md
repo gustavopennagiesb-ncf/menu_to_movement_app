@@ -7,7 +7,7 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 | What | Where | Notes |
 |---|---|---|
 | Schema (3NF), ETL, 5 queries | verified on Supabase; scripts in the project doc | Second ETL run inserts 0 and updates 0 |
-| `is_meal` flag | `sql/06_is_meal.sql` | 35,824 meals, 2,013 non-meals, total 37,837. ETL hook: `sql/05b_etl_is_meal_step.sql` |
+| `is_meal` flag | `sql/06_is_meal.sql` | 35,816 meals, 2,021 non-meals, total 37,837. Recomputed by `refresh_is_meal()` in `05_etl.sql` |
 | App redesign (4 tabs, cards, charts, theme) | `app.py`, `ui.py`, `queries.py`, `calc.py`, `.streamlit/config.toml` | 31 tests pass without a database |
 | Independent code review of the app, with fixes (36 tests pass) | `app.py`, `queries.py` | Deferred minor items are listed at the end of this file |
 | Data and docs in the repo | `data/`, `docs/`, `README.md` (first draft), `CLAUDE.md` | |
@@ -23,6 +23,16 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- **The non-meal count was 2,013 in our notes and is 2,021.** Nothing broke: `refresh_is_meal()` is
+  byte-identical to the version in `06_is_meal.sql`, but putting it inside the ETL ran the committed rule
+  against the database for the first time (run 5 updated 8 rows; runs 6, 7 and 8 updated none). The old
+  figure came from an earlier manual run, before the `^add\y` clause was part of the rule. Proof: of the
+  2,021 non-meals, exactly 8 match that clause and nothing else, and 2,021 - 8 = 2,013. The clause is right
+  and `CLAUDE.md` already described it ("a leading `Add `"). The 8 items it catches: three salads "for
+  Artisan Pizza", two gallons of "Add Seasonal Flavor" syrup, "Add Some Surf To Any Entree", "Add a Broiled
+  Petite Lobster Tail", and "Parmesan Garlic Fries" (270 kcal), whose other year is named "Add Parmesan
+  Garlic Fries". None of them is a meal, so the rule stays. The counts were corrected in `CLAUDE.md`,
+  `README.md`, `PROJECT_CONTEXT.md`, `06_is_meal.sql` and the test fakes.
 - `05_etl.sql` ran on Supabase with the `is_meal` step in it. A repeat run inserts 0 and updates 0 in every
   step, the new one included, and the counts match what was verified before:
 

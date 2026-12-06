@@ -51,7 +51,7 @@ def test_weight_change_updates_cards():
 
 def test_data_quality_tab_numbers():
     values = [m.value for m in run().metric]
-    assert "35,824" in values and "2,013" in values
+    assert "35,816" in values and "2,021" in values
     assert "10,153" in values  # total rejected rows
     # 9,520 of 55,066 item-years have no calorie value
     assert "17.3%" in values

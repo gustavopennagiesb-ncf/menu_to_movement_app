@@ -17,7 +17,7 @@ alter table menu_item
 select refresh_is_meal() as rows_changed_first_run;
 select refresh_is_meal() as rows_changed_second_run;
 
--- Test 2: final counts (verified on Supabase: 35,824 meals, 2,013 non-meals, 37,837 total)
+-- Test 2: final counts (verified on Supabase, run 5 of the ETL: 35,816 meals, 2,021 non-meals, 37,837 total)
 select count(*) filter (where is_meal)     as meals,
        count(*) filter (where not is_meal) as non_meals,
        count(*)                            as total_items

@@ -52,7 +52,7 @@ Example (Big Mac, McDonald's, 2018, 70 kg): 49 min of competitive soccer, 62 min
 
 - The formula is a gross estimate (resting energy is not subtracted) and the Compendium covers ages 19-59.
 - The menu data is from 2017-2018. Starbucks has 3,849 items in 2017 and 655 in 2018, so years are not compared for that chain.
-- About 17% of items have no calorie value; 2,013 of 37,837 items (5.3%) are excluded as non-meals.
+- About 17% of items have no calorie value; 2,021 of 37,837 items (5.3%) are excluded as non-meals.
 - Some source values are impossible (for example protein above what the calories allow); derived queries filter them.
 - The Compendium PDF lists 1,114 activities and 1,111 were parsed.
 - Alternatives considered: a document database (rejected: the data is relational and needs constraints and joins),

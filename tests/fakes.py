@@ -86,7 +86,7 @@ class AppFakeConn:
                 }
             )
         if "from menu_item group by is_meal" in sql:
-            return pd.DataFrame({"is_meal": [False, True], "items": [2013, 35824]})
+            return pd.DataFrame({"is_meal": [False, True], "items": [2021, 35816]})
         if "from etl_rejects" in sql:
             return pd.DataFrame(
                 {
