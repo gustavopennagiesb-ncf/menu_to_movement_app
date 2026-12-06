@@ -43,7 +43,12 @@ def hero_html(item_name: str, kcal: float, restaurant: str) -> str:
 
 
 def result_card_html(minutes: float, activity: str) -> str:
-    shown = "&lt;1" if 0 < minutes < 0.5 else f"{round(minutes):,}"
+    """One card: whole minutes, except that a real cost never reads as "0".
+
+    Pass the unrounded value. Anything above zero that rounds to zero shows "<1",
+    which includes exactly 0.5, since Python rounds that down to 0."""
+    rounded = round(minutes)
+    shown = "&lt;1" if minutes > 0 and rounded == 0 else f"{rounded:,}"
     return (
         '<div class="m2m-card">'
         f'<div class="m2m-minutes">{shown}</div>'

@@ -101,11 +101,14 @@ def _short(code: str, description: str) -> str:
 
 
 def _with_minutes(acts: pd.DataFrame, kcal: float, weight_kg: float) -> pd.DataFrame:
+    """Adds two columns: `minutes` rounded, for the chart, and `minutes_exact`.
+
+    The result cards take the exact value, so a meal that costs less than half a
+    minute reads "<1" instead of being rounded down to "0"."""
     out = acts.copy()
     out["activity"] = [_short(c, d) for c, d in zip(out["activity_code"], out["activity_description"])]
-    out["minutes"] = [
-        round(minutes_needed(kcal, float(m), weight_kg)) for m in out["met_value"]
-    ]
+    out["minutes_exact"] = [minutes_needed(kcal, float(m), weight_kg) for m in out["met_value"]]
+    out["minutes"] = [round(m) for m in out["minutes_exact"]]
     return out
 
 
@@ -135,11 +138,13 @@ def render_meal(conn, weight_kg: int) -> None:
     defaults = _with_minutes(default_rows, kcal, weight_kg)
     cols = st.columns(len(defaults))
     for col, (_, a) in zip(cols, defaults.iterrows()):
-        col.markdown(ui.result_card_html(a["minutes"], a["activity"]), unsafe_allow_html=True)
+        col.markdown(ui.result_card_html(a["minutes_exact"], a["activity"]), unsafe_allow_html=True)
 
     jog = defaults[defaults["activity_code"] == JOGGING_CODE]
     if not jog.empty:
-        st.caption(f"Jogging for {int(jog.iloc[0]['minutes'])} minutes is " + game_equivalent(jog.iloc[0]["minutes"]) + ".")
+        whole = int(jog.iloc[0]["minutes"])
+        unit = "minute" if whole == 1 else "minutes"
+        st.caption(f"Jogging for {whole} {unit} is " + game_equivalent(jog.iloc[0]["minutes"]) + ".")
 
     term = st.text_input("Add activities to the chart (for example: cycling, swimming)", "")
     chart = defaults

@@ -119,6 +119,23 @@ class NoDefaultsConn(AppFakeConn):
         return super().query(sql, params, ttl)
 
 
+class TinyMealConn(AppFakeConn):
+    """A meal of 10 kcal in 2018.
+
+    It is still a meal: is_meal looks at the highest calorie value across years, so an
+    item that was 500 kcal in 2017 and 10 kcal in 2018 passes the filter. At a high
+    weight and a high MET it costs less than half a minute, which is where a card
+    used to show "0 minutes"."""
+
+    def query(self, sql, params=None, ttl=None):
+        flat = " ".join(sql.split())
+        if "r.restaurant_name = :r" in flat and "menu_item_id, i.item_name" in flat:
+            return pd.DataFrame(
+                {"menu_item_id": [7], "item_name": ["Side Salad"], "calories": [10.0]}
+            )
+        return super().query(sql, params, ttl)
+
+
 class DownConn:
     """Every query fails the way a paused Supabase project fails.
 

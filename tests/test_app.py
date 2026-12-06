@@ -145,6 +145,56 @@ def test_blank_explore_search_asks_for_an_activity():
     assert any("Type an activity" in i.value for i in at.info)
 
 
+# ===== a meal so small that it costs less than a minute =====
+
+TINY_SCRIPT = """
+import app
+from tests.fakes import TinyMealConn
+app.main(TinyMealConn())
+"""
+
+
+def test_a_tiny_meal_shows_less_than_one_minute_not_zero():
+    at = AppTest.from_string(TINY_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.sidebar.slider[0].set_value(150).run()
+    assert not at.exception, [e.value for e in at.exception]
+    md = all_markdown(at)
+    # 10 kcal, 150 kg, competitive soccer (MET 10) = 0.4 minutes
+    assert "&lt;1" in md
+    assert ">0<" not in md
+
+
+def test_the_caption_says_one_minute_not_one_minutes():
+    at = AppTest.from_string(TINY_SCRIPT, default_timeout=30).run()
+    # 10 kcal, 70 kg, jogging MET 7 = 0.86 minutes, which rounds to 1
+    captions = " ".join(c.value for c in at.caption)
+    assert "for 1 minute is" in captions
+    assert "1 minutes" not in captions
+
+
+def test_the_caption_still_says_minutes_in_the_plural():
+    captions = " ".join(c.value for c in run().caption)
+    assert "for 66 minutes is" in captions
+
+
+def test_the_chart_still_gets_whole_minutes():
+    import pandas as pd
+
+    import app
+
+    acts = pd.DataFrame(
+        {
+            "activity_code": ["15605"],
+            "activity_description": ["soccer, competitive"],
+            "met_value": [10.0],
+        }
+    )
+    out = app._with_minutes(acts, 10, 150)
+    assert out["minutes"].iloc[0] == 0  # rounded, for the bar chart and its label
+    assert 0 < out["minutes_exact"].iloc[0] < 0.5  # unrounded, for the result card
+
+
 # ===== the database is unreachable (Supabase free plan pauses after a week idle) =====
 
 DOWN_SCRIPT = """

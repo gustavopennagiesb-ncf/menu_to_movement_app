@@ -23,6 +23,10 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- Fixed the "<1 minute" card, which never worked: `app.py` rounded the value before `ui.py` could test
+  it, so a card could read "0 minutes". The cards now take the unrounded value, and the rule is "anything
+  above zero that rounds to zero", which also catches exactly 0.5 (Python rounds that down to 0). The
+  caption now says "1 minute", not "1 minutes". 54 tests pass.
 - The app no longer shows a traceback when the database is unreachable. Each tab is wrapped in
   `app.guarded()`: a paused Supabase project gives a plain message and a "Try again" button, and a query
   that fails for another reason only takes down its own tab. Only the exception class name reaches the
