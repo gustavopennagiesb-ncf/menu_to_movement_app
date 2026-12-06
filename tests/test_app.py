@@ -1,4 +1,9 @@
+import re
+
 from streamlit.testing.v1 import AppTest
+
+# minutes and activity of one result card, in the order ui.result_card_html writes them
+CARD = re.compile(r'm2m-minutes">([^<]+)</div>.*?m2m-activity">([^<]+)</div>', re.S)
 
 SCRIPT = """
 import app
@@ -17,19 +22,30 @@ def all_markdown(at):
     return " ".join(m.value for m in at.markdown)
 
 
+def cards(at):
+    """{activity: minutes as shown}, so a test cannot confuse one activity with another."""
+    return {activity: minutes for minutes, activity in CARD.findall(all_markdown(at))}
+
+
 def test_four_tabs_in_order():
     at = run()
     assert [t.label for t in at.tabs] == ["Meal", "Compare chains", "Explore", "Data quality"]
 
 
 def test_meal_tab_cards_and_hero():
-    md = all_markdown(run())
+    at = run()
+    md = all_markdown(at)
     assert "Big Mac" in md
     assert "BJ&#x27;s Restaurant &amp; Brewhouse" in md or "BJ's Restaurant" in md
-    # 540 kcal, 70 kg: jogging (MET 7) = 66 minutes
-    assert ">66<" in md
-    # walking (MET 3.5) = 132 minutes
-    assert ">132<" in md
+    # Big Mac, 540 kcal, 70 kg, with the real MET values: the check in CLAUDE.md.
+    # Each number is tied to its activity, because 66 belongs to casual soccer and
+    # reading it as jogging is what put the wrong labels in the docs once before.
+    assert cards(at) == {
+        "Competitive soccer": "49",
+        "Jogging": "62",
+        "Casual soccer": "66",
+        "Walking": "132",
+    }
 
 
 def test_duplicate_item_names_are_both_selectable():
@@ -45,21 +61,46 @@ def test_weight_change_updates_cards():
     at = run()
     at.sidebar.slider[0].set_value(40).run()
     assert not at.exception
-    # 540 kcal, 40 kg, jogging MET 7 = 116 minutes
-    assert ">116<" in all_markdown(at)
+    # 540 kcal, 40 kg, jogging MET 7.5 = 108 minutes
+    assert cards(at)["Jogging"] == "108"
 
 
 def test_data_quality_tab_numbers():
     values = [m.value for m in run().metric]
-    assert "35,824" in values and "2,013" in values
+    assert "35,816" in values and "2,021" in values
     assert "10,153" in values  # total rejected rows
+    # 9,520 of 55,066 item-years have no calorie value
+    assert "17.3%" in values
+
+
+def test_no_deprecation_warning_is_shown_to_the_reader():
+    # st.plotly_chart has no `width` argument in Streamlit 1.50: anything extra goes
+    # to Plotly and prints a yellow box above the chart, in the app itself
+    warnings = " ".join(w.value for w in run().warning)
+    assert "deprecated" not in warnings.lower(), warnings
+
+
+def test_the_share_without_calories_comes_from_the_query():
+    # the same app against different coverage must report the different share
+    script = """
+import app
+from tests.fakes import OtherCoverageConn
+app.main(OtherCoverageConn())
+"""
+    at = AppTest.from_string(script, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert "30.0%" in [m.value for m in at.metric]
+    text = all_text(at)
+    assert "30.0% of item-years" in text
+    # the old hard-coded figure must be gone (the year range still holds "17")
+    assert "about 17%" not in text and "17.3%" not in text
 
 
 def test_explore_ceiling_and_results():
     at = run()
     values = [m.value for m in at.metric]
-    # jogging MET 7, 70 kg, 30 minutes -> 245 kcal ceiling
-    assert "245 kcal" in values
+    # jogging MET 7.5, 70 kg, 30 minutes -> 262.5 kcal ceiling
+    assert "262 kcal" in values
 
 
 EMPTY_SCRIPT = """
@@ -89,8 +130,8 @@ def test_explore_defaults_to_plain_jogging_not_the_highest_met_match():
     at = run()
     pick = [s for s in at.selectbox if s.label == "Pick one"][0]
     assert pick.value == "12020"
-    # jogging MET 7.0, 70 kg, 30 minutes -> 245 kcal (the stroller row would give 402)
-    assert "245 kcal" in [m.value for m in at.metric]
+    # jogging MET 7.5, 70 kg, 30 minutes -> 262 kcal (the stroller row would give 402)
+    assert "262 kcal" in [m.value for m in at.metric]
 
 
 def test_searched_activities_get_unique_labels():
@@ -143,3 +184,147 @@ def test_blank_explore_search_asks_for_an_activity():
     explore_box.set_value("   ").run()
     assert not at.exception, [e.value for e in at.exception]
     assert any("Type an activity" in i.value for i in at.info)
+
+
+# ===== a meal so small that it costs less than a minute =====
+
+TINY_SCRIPT = """
+import app
+from tests.fakes import TinyMealConn
+app.main(TinyMealConn())
+"""
+
+
+def test_a_tiny_meal_shows_less_than_one_minute_not_zero():
+    at = AppTest.from_string(TINY_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    at.sidebar.slider[0].set_value(150).run()
+    assert not at.exception, [e.value for e in at.exception]
+    md = all_markdown(at)
+    # 10 kcal, 150 kg, competitive soccer (MET 10) = 0.4 minutes
+    assert "&lt;1" in md
+    assert ">0<" not in md
+
+
+def test_the_caption_says_one_minute_not_one_minutes():
+    at = AppTest.from_string(TINY_SCRIPT, default_timeout=30).run()
+    # 10 kcal, 70 kg, jogging MET 7 = 0.86 minutes, which rounds to 1
+    captions = " ".join(c.value for c in at.caption)
+    assert "for 1 minute is" in captions
+    assert "1 minutes" not in captions
+
+
+def test_the_caption_still_says_minutes_in_the_plural():
+    captions = " ".join(c.value for c in run().caption)
+    assert "for 62 minutes is" in captions
+
+
+def test_the_chart_still_gets_whole_minutes():
+    import pandas as pd
+
+    import app
+
+    acts = pd.DataFrame(
+        {
+            "activity_code": ["15605"],
+            "activity_description": ["soccer, competitive"],
+            "met_value": [10.0],
+        }
+    )
+    out = app._with_minutes(acts, 10, 150)
+    assert out["minutes"].iloc[0] == 0  # rounded, for the bar chart and its label
+    assert 0 < out["minutes_exact"].iloc[0] < 0.5  # unrounded, for the result card
+
+
+# ===== the database is unreachable (Supabase free plan pauses after a week idle) =====
+
+DOWN_SCRIPT = """
+import app
+from tests.fakes import DownConn
+app.main(DownConn())
+"""
+
+QUERY_ERROR_SCRIPT = """
+import app
+from tests.fakes import SlowQueryErrorConn
+app.main(SlowQueryErrorConn())
+"""
+
+
+def all_text(at):
+    """Every piece of text the page shows, so a test can prove something is absent."""
+    parts = []
+    for name in ("markdown", "caption", "text", "code", "error", "warning", "info", "success", "metric"):
+        for element in getattr(at, name, []):
+            parts.append(str(element.value))
+    return " ".join(parts)
+
+
+def run_down():
+    at = AppTest.from_string(DOWN_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_paused_database_shows_a_message_instead_of_a_traceback():
+    at = run_down()
+    assert any("database is not responding" in e.value for e in at.error)
+    # the four tabs still render, so the page is usable and says what is wrong
+    assert [t.label for t in at.tabs] == ["Meal", "Compare chains", "Explore", "Data quality"]
+
+
+def test_every_tab_reports_the_paused_database():
+    # one message per tab: whichever tab the reader opens, it explains itself
+    assert len(run_down().error) == 4
+
+
+def test_paused_database_never_shows_the_host_or_the_user():
+    from tests.fakes import FAKE_HOST, FAKE_USER
+
+    text = all_text(run_down())
+    assert FAKE_HOST not in text
+    assert FAKE_USER not in text
+    assert "supabase.co" not in text
+
+
+def test_paused_database_names_the_exception_type_for_the_team():
+    assert "OperationalError" in all_text(run_down())
+
+
+def test_a_query_error_that_is_not_the_network_shows_its_own_message():
+    at = AppTest.from_string(QUERY_ERROR_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("could not be loaded" in e.value for e in at.error)
+    assert not any("database is not responding" in e.value for e in at.error)
+    # the tabs that do work still show their numbers
+    assert "Big Mac" in all_text(at)
+
+
+def test_is_connection_error_recognises_a_paused_or_unreachable_database():
+    import app
+
+    for message in (
+        'could not translate host name "db.x.supabase.co" to address',
+        "connection refused",
+        "server closed the connection unexpectedly",
+        "connection timed out",
+        "could not connect to server",
+        "SSL connection has been closed unexpectedly",
+    ):
+        assert app.is_connection_error(Exception(message)), message
+
+
+def test_is_connection_error_says_no_to_an_ordinary_bug():
+    import app
+
+    assert not app.is_connection_error(ValueError("division by zero"))
+    assert not app.is_connection_error(KeyError("calories"))
+
+
+def test_is_connection_error_looks_at_the_cause_too():
+    import app
+
+    inner = Exception("connection refused")
+    outer = RuntimeError("query failed")
+    outer.__cause__ = inner
+    assert app.is_connection_error(outer)

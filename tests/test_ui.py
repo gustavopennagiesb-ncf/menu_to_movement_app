@@ -29,3 +29,20 @@ def test_card_tiny_value_shows_less_than_one_not_zero():
     html = ui.result_card_html(0.4, "Walking")
     assert "&lt;1" in html
     assert ">0<" not in html
+
+
+def test_card_half_a_minute_shows_less_than_one():
+    # round(0.5) is 0 in Python, so this is the case the first guard missed
+    html = ui.result_card_html(0.5, "Casual soccer")
+    assert "&lt;1" in html
+    assert ">0<" not in html
+
+
+def test_card_zero_stays_zero():
+    # an item with no calories is hidden by the queries, but if one ever gets here,
+    # "0" is the honest answer and "<1" would be a lie
+    assert ">0<" in ui.result_card_html(0, "Walking")
+
+
+def test_card_just_under_a_minute_rounds_as_usual():
+    assert ">1<" in ui.result_card_html(0.8, "Jogging")

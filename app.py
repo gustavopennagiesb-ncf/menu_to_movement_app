@@ -2,13 +2,41 @@
 
 Layout only. SQL lives in queries.py, formulas in calc.py, custom HTML in ui.py."""
 
+import logging
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 
 import queries as q
 import ui
-from calc import game_equivalent, max_kcal_for_budget, minutes_needed
+from calc import game_equivalent, max_kcal_for_budget, minutes_needed, pct_without_calories
+
+log = logging.getLogger(__name__)
+
+DB_DOWN_MESSAGE = (
+    "The database is not responding. The Supabase free plan pauses a project after a week "
+    "without use, so this is usually temporary."
+)
+
+# Words that mean "the database is unreachable", not "this query is wrong".
+# The class name is matched too: SQLAlchemy raises OperationalError for a dropped connection.
+_CONNECTION_MARKERS = (
+    "operationalerror",
+    "interfaceerror",
+    "could not connect",
+    "could not translate host name",
+    "connection refused",
+    "connection timed out",
+    "timeout expired",
+    "server closed the connection",
+    "ssl connection has been closed",
+    "terminating connection",
+    "too many clients",
+    "no route to host",
+    "network is unreachable",
+    "name or service not known",
+)
 
 SHORT_NAMES = {
     "15605": "Competitive soccer",
@@ -18,14 +46,58 @@ SHORT_NAMES = {
 }
 JOGGING_CODE = "12020"
 
-ASSUMPTIONS = """
+def assumptions_markdown(pct_no_calories: float) -> str:
+    """The assumptions shown under the Data quality tab.
+
+    The share of items without a calorie value is passed in from a live query,
+    never written here: it changes whenever the database is reloaded."""
+    return f"""
 **Assumptions**
 - Gross estimate: resting energy is not subtracted (net would use 1.05 kcal/kg/h).
 - MET values come from the 2024 Adult Compendium of Physical Activities (ages 19-59).
 - Menu data comes from NYC DOHMH MenuStat (2017-2018); the app shows 2018.
-- Items with no calorie value (about 17% of rows) are hidden, never treated as zero.
+- Items with no calorie value ({pct_no_calories:.1f}% of item-years) are hidden, never treated as zero.
 - Add-ons, substitutions, upgrades and items under 30 kcal are excluded from meal views.
 """
+
+
+def is_connection_error(exc: BaseException) -> bool:
+    """True when `exc` means the database is unreachable, paused or dropped the connection.
+
+    Walks the chain of causes, because SQLAlchemy wraps the driver's own error."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        text = f"{type(exc).__name__} {exc}".lower()
+        if any(marker in text for marker in _CONNECTION_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+def guarded(label: str, render, *args) -> None:
+    """Run one tab. A reader sees a message, never a traceback.
+
+    Only the exception class name reaches the page: the message can carry the host,
+    the user or the whole connection string, and those never go on a public page.
+    The full error goes to the server log, where only the team can read it."""
+    try:
+        render(*args)
+    except Exception as exc:
+        log.exception("tab %r failed", label)
+        if is_connection_error(exc):
+            st.error(DB_DOWN_MESSAGE)
+            st.caption(
+                "Opening the project once in Supabase wakes it up. "
+                f"Error type: {type(exc).__name__}."
+            )
+            st.button("Try again", key=f"retry-{label}")
+        else:
+            st.error(f"{label} could not be loaded.")
+            st.caption(
+                "The other tabs may still work. "
+                f"Error type: {type(exc).__name__}."
+            )
 
 
 def _short(code: str, description: str) -> str:
@@ -34,11 +106,14 @@ def _short(code: str, description: str) -> str:
 
 
 def _with_minutes(acts: pd.DataFrame, kcal: float, weight_kg: float) -> pd.DataFrame:
+    """Adds two columns: `minutes` rounded, for the chart, and `minutes_exact`.
+
+    The result cards take the exact value, so a meal that costs less than half a
+    minute reads "<1" instead of being rounded down to "0"."""
     out = acts.copy()
     out["activity"] = [_short(c, d) for c, d in zip(out["activity_code"], out["activity_description"])]
-    out["minutes"] = [
-        round(minutes_needed(kcal, float(m), weight_kg)) for m in out["met_value"]
-    ]
+    out["minutes_exact"] = [minutes_needed(kcal, float(m), weight_kg) for m in out["met_value"]]
+    out["minutes"] = [round(m) for m in out["minutes_exact"]]
     return out
 
 
@@ -68,11 +143,13 @@ def render_meal(conn, weight_kg: int) -> None:
     defaults = _with_minutes(default_rows, kcal, weight_kg)
     cols = st.columns(len(defaults))
     for col, (_, a) in zip(cols, defaults.iterrows()):
-        col.markdown(ui.result_card_html(a["minutes"], a["activity"]), unsafe_allow_html=True)
+        col.markdown(ui.result_card_html(a["minutes_exact"], a["activity"]), unsafe_allow_html=True)
 
     jog = defaults[defaults["activity_code"] == JOGGING_CODE]
     if not jog.empty:
-        st.caption(f"Jogging for {int(jog.iloc[0]['minutes'])} minutes is " + game_equivalent(jog.iloc[0]["minutes"]) + ".")
+        whole = int(jog.iloc[0]["minutes"])
+        unit = "minute" if whole == 1 else "minutes"
+        st.caption(f"Jogging for {whole} {unit} is " + game_equivalent(jog.iloc[0]["minutes"]) + ".")
 
     term = st.text_input("Add activities to the chart (for example: cycling, swimming)", "")
     chart = defaults
@@ -95,7 +172,7 @@ def render_meal(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=60 + 42 * len(chart), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     st.caption("Gross estimate for a person of the weight chosen in the sidebar.")
 
 
@@ -125,7 +202,7 @@ def render_compare(conn, weight_kg: int) -> None:
         color_discrete_sequence=[ui.ACCENT],
     )
     fig.update_layout(height=80 + 28 * len(chains), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     top, bottom = st.columns(2)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     top.markdown("**Highest**")
@@ -171,40 +248,55 @@ def render_quality(conn) -> None:
     meals = int(split.loc[split["is_meal"].astype(bool), "items"].sum())
     non_meals = int(split.loc[~split["is_meal"].astype(bool), "items"].sum())
     rejects = q.rejects_by_reason(conn)
-    a, b, c = st.columns(3)
+    cov = q.coverage_by_year(conn)
+    pct_no_calories = pct_without_calories(
+        int(cov["items"].sum()) if not cov.empty else 0,
+        int(cov["with_calories"].sum()) if not cov.empty else 0,
+    )
+
+    a, b, c, d = st.columns(4)
     a.metric("Meals", f"{meals:,}")
     b.metric("Excluded as non-meals", f"{non_meals:,}")
     c.metric("Rejected rows (ETL)", f"{int(rejects['rejected_rows'].sum()):,}")
+    d.metric("No calorie value", f"{pct_no_calories:.1f}%")
 
-    cov = q.coverage_by_year(conn)
     st.subheader("Items with a calorie value, by year")
     fig = px.bar(cov, x="year", y="pct_with_calories", text="pct_with_calories", color_discrete_sequence=[ui.ACCENT])
     fig.update_layout(yaxis_title="% with calories", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
-    st.plotly_chart(fig, width="stretch")
+    st.plotly_chart(fig)
     st.subheader("Rejected rows by reason")
     st.dataframe(rejects, hide_index=True, width="stretch")
-    st.markdown(ASSUMPTIONS)
+    st.markdown(assumptions_markdown(pct_no_calories))
 
 
 def main(conn=None) -> None:
     st.set_page_config(page_title="Menu to Movement", page_icon="🏃", layout="wide")
     ui.inject_css()
-    if conn is None:
-        conn = st.connection("sql")
     st.title("Menu to Movement")
     st.caption("What does a meal cost in exercise?  minutes = kcal / (MET x weight in kg) x 60")
+
+    if conn is None:
+        try:
+            conn = st.connection("sql")
+        except Exception as exc:
+            log.exception("could not open the database connection")
+            st.error(DB_DOWN_MESSAGE if is_connection_error(exc) else "The app cannot reach its database.")
+            st.caption(f"Error type: {type(exc).__name__}.")
+            st.button("Try again")
+            return
+
     weight_kg = st.sidebar.slider("Your weight (kg)", 40, 150, 70)
     st.sidebar.caption("Used by every tab.")
 
     meal, compare, explore, quality = st.tabs(["Meal", "Compare chains", "Explore", "Data quality"])
     with meal:
-        render_meal(conn, weight_kg)
+        guarded("Meal", render_meal, conn, weight_kg)
     with compare:
-        render_compare(conn, weight_kg)
+        guarded("Compare chains", render_compare, conn, weight_kg)
     with explore:
-        render_explore(conn, weight_kg)
+        guarded("Explore", render_explore, conn, weight_kg)
     with quality:
-        render_quality(conn)
+        guarded("Data quality", render_quality, conn)
 
 
 if __name__ == "__main__":

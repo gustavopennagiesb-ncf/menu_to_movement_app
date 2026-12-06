@@ -54,7 +54,7 @@ Done and verified on Supabase:
 - Idempotent ETL (staging -> final tables). Second run inserts 0 and updates 0.
 - Reconciliation check: 65,219 read = 55,066 loaded + 10,153 rejected. Every rejected row is stored with a reason in `etl_rejects`.
 - 5 working queries in `03_queries.sql`.
-- Minimal Streamlit app that reads Supabase live, now redesigned (four tabs, charts, cards): see `docs/superpowers/specs/2026-12-04-app-visual-design.md`. `is_meal` flag done (35,824 meals, 2,013 non-meals).
+- Minimal Streamlit app that reads Supabase live, now redesigned (four tabs, charts, cards): see `docs/superpowers/specs/2026-12-04-app-visual-design.md`. `is_meal` flag done (35,816 meals, 2,021 non-meals).
 
 Not done yet: indexes and EXPLAIN, materialized view, deploy on Streamlit Community Cloud, video, final write-up (the README has a first draft).
 

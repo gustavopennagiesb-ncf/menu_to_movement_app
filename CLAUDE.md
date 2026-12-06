@@ -48,7 +48,7 @@ Grading (one team grade): database design and querying 30%, ETL 25%, derived inf
 - `activity(activity_code text, major_heading, met_value, activity_description)`: MET between 0 and 30.
 - `etl_rejects`, `etl_step_counts`: audit tables. Reconciliation: 65,219 read = 55,066 loaded + 10,153 rejected.
 
-Verified numbers: 96 restaurants, 37,837 menu items (35,824 meals and 2,013 non-meals), 55,066 item-years, 1,111 activities. Check: Big Mac (McDonald's, 2018) at 70 kg is 49 min of competitive soccer, 62 jogging, 66 casual soccer, 132 walking.
+Verified numbers: 96 restaurants, 37,837 menu items (35,816 meals and 2,021 non-meals), 55,066 item-years, 1,111 activities. Check: Big Mac (McDonald's, 2018) at 70 kg is 49 min of competitive soccer, 62 jogging, 66 casual soccer, 132 walking.
 
 Query rules for meal views: year 2018, `calories > 0`, `m.is_meal`. The Data quality tab is the exception (no filters, it counts what the others exclude). Do not compare years for Starbucks (3,849 items in 2017 vs 655 in 2018). Protein values can be impossible: derived queries keep `protein * 4 <= calories`.
 
