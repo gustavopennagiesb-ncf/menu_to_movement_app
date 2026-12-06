@@ -165,6 +165,19 @@ class BadPasswordConn:
         )
 
 
+class CountingBadPasswordConn:
+    """Refuses every attempt and counts them, so a test can prove we stop trying."""
+
+    def __init__(self):
+        self.attempts = 0
+
+    def query(self, sql, params=None, ttl=None):
+        self.attempts += 1
+        raise OperationalError(
+            "select 1", {}, Exception("FATAL: password authentication failed for user")
+        )
+
+
 class QueryTimeoutConn:
     """Connects, then never answers: the query is cancelled by statement_timeout.
 

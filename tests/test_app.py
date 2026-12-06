@@ -658,6 +658,38 @@ def test_refused_credentials_are_not_reported_as_an_unreachable_database():
     assert FAKE_HOST not in text and FAKE_USER not in text and "pausedproject" not in text
 
 
+def test_a_refusal_is_not_retried_by_the_other_tabs():
+    # We tripped the pooler's circuit breaker ourselves: with a wrong password the app
+    # tried once per tab, per query and per reload, and the server then blocked new
+    # connections even for correct credentials. One refusal must cost one attempt.
+    script = """
+import app
+from tests.fakes import CountingBadPasswordConn
+conn = CountingBadPasswordConn()
+app.main(conn)
+import streamlit as st
+st.text(f"attempts={conn.attempts}")
+"""
+    at = AppTest.from_string(script, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    attempts = int(" ".join(t.value for t in at.text).split("attempts=")[1])
+    assert attempts == 1, f"the app tried {attempts} times after being refused once"
+    # every tab still explains itself
+    assert sum("refused the username or the password" in e.value for e in at.error) == 4
+
+
+def test_a_blocked_pooler_says_to_wait_as_well_as_to_fix():
+    import app
+
+    blocked = Exception(
+        "FATAL: (ECIRCUITBREAKER) too many authentication failures, new connections "
+        "are temporarily blocked"
+    )
+    assert app.is_blocked_after_failures(blocked)
+    assert not app.is_blocked_after_failures(Exception("password authentication failed"))
+    assert "wait a few minutes" in app.BLOCKED_MESSAGE
+
+
 def test_is_auth_error_tells_a_refusal_from_an_unreachable_server():
     import app
 

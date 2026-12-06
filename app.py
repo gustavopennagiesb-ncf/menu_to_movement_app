@@ -20,6 +20,9 @@ log = logging.getLogger(__name__)
 # value and are still excluded everywhere by `calories > 0`.
 QUALITY_CHART_COLUMN = "pct_usable"
 
+# Set once the server has refused our credentials, so the other tabs stop trying.
+REFUSED_FLAG = "_m2m_credentials_refused"
+
 # psycopg2 has no connect timeout by default: it waits for as long as the operating system
 # lets it for a host that never answers. On Streamlit Cloud that is a page that loads and
 # never finishes, so the reader never sees the message below, which is worse than an error.
@@ -241,6 +244,30 @@ AUTH_MESSAGE = (
 )
 
 
+# The pooler stops accepting new connections after repeated failures. We tripped this
+# ourselves: with a wrong password the app tried once per tab, per query and per reload.
+_BLOCKED_MARKERS = ("ecircuitbreaker", "too many authentication failures", "temporarily blocked")
+
+BLOCKED_MESSAGE = (
+    "The database is temporarily refusing new connections, because too many attempts failed "
+    "with the wrong credentials. Fix the username or the password first, then wait a few "
+    "minutes: the block clears on its own, and until it does even correct credentials are "
+    "turned away."
+)
+
+
+def is_blocked_after_failures(exc: BaseException) -> bool:
+    """True when the server is turning us away for having failed too often just now."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        text = f"{exc}".lower()
+        if any(marker in text for marker in _BLOCKED_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def is_auth_error(exc: BaseException) -> bool:
     """True when the server answered and rejected the credentials.
 
@@ -337,11 +364,25 @@ def guarded(label: str, render, *args) -> None:
     Only the exception class name reaches the page: the message can carry the host,
     the user or the whole connection string, and those never go on a public page.
     The full error goes to the server log, where only the team can read it."""
+    # Once the server has refused our credentials, every further attempt is the same
+    # refusal, and the pooler blocks new connections after enough of them. Four tabs plus
+    # a pool plus a reload is easily enough, so the first refusal stops the rest: a wrong
+    # password should cost one attempt, not twenty.
+    if st.session_state.get(REFUSED_FLAG):
+        st.error(AUTH_MESSAGE)
+        st.caption("Not retried, so the database does not start blocking new connections.")
+        return
+
     try:
         render(*args)
     except Exception as exc:
         log.exception("tab %r failed", label)
-        if is_query_timeout(exc):
+        if is_auth_error(exc) or is_blocked_after_failures(exc):
+            st.session_state[REFUSED_FLAG] = True
+        if is_blocked_after_failures(exc):
+            st.error(BLOCKED_MESSAGE)
+            st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
+        elif is_query_timeout(exc):
             st.error(TIMEOUT_MESSAGE)
             st.caption(f"Error type: {type(exc).__name__}.")
             st.button("Try again", key=f"retry-{label}")
@@ -576,6 +617,9 @@ def main(conn=None) -> None:
             elif is_missing_secrets(exc):
                 st.error(SECRETS_MISSING_MESSAGE)
                 st.caption(f"Error type: {type(exc).__name__}.")
+            elif is_blocked_after_failures(exc):
+                st.error(BLOCKED_MESSAGE)
+                st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
             elif is_auth_error(exc):
                 st.error(AUTH_MESSAGE)
                 st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
