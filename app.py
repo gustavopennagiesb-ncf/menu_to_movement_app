@@ -19,6 +19,23 @@ DB_DOWN_MESSAGE = (
     "without use, so this is usually temporary."
 )
 
+# Shown when the app has no connection settings at all, which on Streamlit Community
+# Cloud means the Secrets panel is empty or the section is misspelled. It names the fix,
+# because the person who sees it is the one who can apply it. It leaks nothing: the
+# values themselves live in the panel, never here.
+SECRETS_MISSING_MESSAGE = (
+    "The app has no database settings. In Streamlit Community Cloud open Manage app, "
+    "then Settings, then Secrets, and paste the `[connections.sql]` block from "
+    "`.streamlit/secrets.toml.example` filled in with the Supabase session pooler "
+    "values. Save, then reboot the app. The section name is plural: `connections`."
+)
+
+_SECRETS_MARKERS = (
+    "missing sql db connection configuration",
+    "no secrets found",
+    "secrets.toml",
+)
+
 # Words that mean "the database is unreachable", not "this query is wrong".
 # The class name is matched too: SQLAlchemy raises OperationalError for a dropped connection.
 _CONNECTION_MARKERS = (
@@ -73,6 +90,12 @@ def is_connection_error(exc: BaseException) -> bool:
             return True
         exc = exc.__cause__ or exc.__context__
     return False
+
+
+def is_missing_secrets(exc: BaseException) -> bool:
+    """True when the app was never given connection settings, rather than failing to use them."""
+    text = f"{type(exc).__name__} {exc}".lower()
+    return any(marker in text for marker in _SECRETS_MARKERS)
 
 
 def guarded(label: str, render, *args) -> None:
@@ -280,7 +303,12 @@ def main(conn=None) -> None:
             conn = st.connection("sql")
         except Exception as exc:
             log.exception("could not open the database connection")
-            st.error(DB_DOWN_MESSAGE if is_connection_error(exc) else "The app cannot reach its database.")
+            if is_missing_secrets(exc):
+                st.error(SECRETS_MISSING_MESSAGE)
+            elif is_connection_error(exc):
+                st.error(DB_DOWN_MESSAGE)
+            else:
+                st.error("The app cannot reach its database.")
             st.caption(f"Error type: {type(exc).__name__}.")
             st.button("Try again")
             return

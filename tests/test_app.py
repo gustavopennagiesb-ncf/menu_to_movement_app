@@ -73,6 +73,44 @@ def test_data_quality_tab_numbers():
     assert "17.3%" in values
 
 
+# The Secrets panel was empty on the first deploy and the app only said it could not
+# reach its database. This is that exact path: st.connection itself raises, before any
+# query, and the page must name the fix.
+NO_SECRETS_SCRIPT = """
+import streamlit as st
+from streamlit.errors import StreamlitAPIException
+
+
+def _no_settings(*args, **kwargs):
+    raise StreamlitAPIException(
+        "Missing SQL DB connection configuration. Did you forget to set this in "
+        "`secrets.toml` or as kwargs to `st.connection`?"
+    )
+
+
+st.connection = _no_settings
+import app
+app.main()
+"""
+
+
+def test_missing_secrets_tells_the_maintainer_what_to_paste():
+    at = AppTest.from_string(NO_SECRETS_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    errors = " ".join(e.value for e in at.error)
+    assert "[connections.sql]" in errors
+    assert "Secrets" in errors
+    assert "cannot reach its database" not in errors
+
+
+def test_is_missing_secrets_is_not_confused_with_a_paused_database():
+    import app
+
+    assert app.is_missing_secrets(Exception("Missing SQL DB connection configuration"))
+    assert not app.is_missing_secrets(Exception("could not translate host name"))
+    assert not app.is_connection_error(Exception("Missing SQL DB connection configuration"))
+
+
 def test_no_deprecation_warning_is_shown_to_the_reader():
     # st.plotly_chart has no `width` argument in Streamlit 1.50: anything extra goes
     # to Plotly and prints a yellow box above the chart, in the app itself

@@ -20,6 +20,15 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 | Run `06` and `03` in the Supabase SQL Editor and keep the output | Gustavo | `04` and `05` are done, see below |
 | Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
+## Done (Dec 6)
+
+- Video script: `docs/video_script.md`, 7 minutes with timings, what to show and what to say. The
+  required length is not recorded anywhere in our notes, so check the course guide before recording.
+- The first deploy came up saying only "The app cannot reach its database". The cause was the Secrets
+  panel: `st.connection("sql")` raises `StreamlitAPIException` ("Missing SQL DB connection
+  configuration") when there is no `[connections.sql]` section. The app now tells the maintainer exactly
+  what to paste and that the section name is plural, with a test that drives that whole path. 61 tests pass.
+
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
