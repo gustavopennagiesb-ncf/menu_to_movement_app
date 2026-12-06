@@ -1,4 +1,9 @@
+import re
+
 from streamlit.testing.v1 import AppTest
+
+# minutes and activity of one result card, in the order ui.result_card_html writes them
+CARD = re.compile(r'm2m-minutes">([^<]+)</div>.*?m2m-activity">([^<]+)</div>', re.S)
 
 SCRIPT = """
 import app
@@ -17,19 +22,30 @@ def all_markdown(at):
     return " ".join(m.value for m in at.markdown)
 
 
+def cards(at):
+    """{activity: minutes as shown}, so a test cannot confuse one activity with another."""
+    return {activity: minutes for minutes, activity in CARD.findall(all_markdown(at))}
+
+
 def test_four_tabs_in_order():
     at = run()
     assert [t.label for t in at.tabs] == ["Meal", "Compare chains", "Explore", "Data quality"]
 
 
 def test_meal_tab_cards_and_hero():
-    md = all_markdown(run())
+    at = run()
+    md = all_markdown(at)
     assert "Big Mac" in md
     assert "BJ&#x27;s Restaurant &amp; Brewhouse" in md or "BJ's Restaurant" in md
-    # 540 kcal, 70 kg: jogging (MET 7) = 66 minutes
-    assert ">66<" in md
-    # walking (MET 3.5) = 132 minutes
-    assert ">132<" in md
+    # Big Mac, 540 kcal, 70 kg, with the real MET values: the check in CLAUDE.md.
+    # Each number is tied to its activity, because 66 belongs to casual soccer and
+    # reading it as jogging is what put the wrong labels in the docs once before.
+    assert cards(at) == {
+        "Competitive soccer": "49",
+        "Jogging": "62",
+        "Casual soccer": "66",
+        "Walking": "132",
+    }
 
 
 def test_duplicate_item_names_are_both_selectable():
@@ -45,8 +61,8 @@ def test_weight_change_updates_cards():
     at = run()
     at.sidebar.slider[0].set_value(40).run()
     assert not at.exception
-    # 540 kcal, 40 kg, jogging MET 7 = 116 minutes
-    assert ">116<" in all_markdown(at)
+    # 540 kcal, 40 kg, jogging MET 7.5 = 108 minutes
+    assert cards(at)["Jogging"] == "108"
 
 
 def test_data_quality_tab_numbers():
@@ -83,8 +99,8 @@ app.main(OtherCoverageConn())
 def test_explore_ceiling_and_results():
     at = run()
     values = [m.value for m in at.metric]
-    # jogging MET 7, 70 kg, 30 minutes -> 245 kcal ceiling
-    assert "245 kcal" in values
+    # jogging MET 7.5, 70 kg, 30 minutes -> 262.5 kcal ceiling
+    assert "262 kcal" in values
 
 
 EMPTY_SCRIPT = """
@@ -114,8 +130,8 @@ def test_explore_defaults_to_plain_jogging_not_the_highest_met_match():
     at = run()
     pick = [s for s in at.selectbox if s.label == "Pick one"][0]
     assert pick.value == "12020"
-    # jogging MET 7.0, 70 kg, 30 minutes -> 245 kcal (the stroller row would give 402)
-    assert "245 kcal" in [m.value for m in at.metric]
+    # jogging MET 7.5, 70 kg, 30 minutes -> 262 kcal (the stroller row would give 402)
+    assert "262 kcal" in [m.value for m in at.metric]
 
 
 def test_searched_activities_get_unique_labels():
@@ -200,7 +216,7 @@ def test_the_caption_says_one_minute_not_one_minutes():
 
 def test_the_caption_still_says_minutes_in_the_plural():
     captions = " ".join(c.value for c in run().caption)
-    assert "for 66 minutes is" in captions
+    assert "for 62 minutes is" in captions
 
 
 def test_the_chart_still_gets_whole_minutes():

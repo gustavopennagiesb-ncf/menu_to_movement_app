@@ -39,11 +39,19 @@ class AppFakeConn:
                 }
             )
         if "activity_code in" in sql:
+            # The real rows, read from Supabase, in the order the query returns them
+            # (met_value desc). A Big Mac (540 kcal) at 70 kg costs 49, 62, 66 and 132
+            # minutes with these values, which is the check in CLAUDE.md.
             return pd.DataFrame(
                 {
-                    "activity_code": ["15605", "15610", "12020", "17160"],
-                    "activity_description": ["soccer, competitive", "soccer, casual", "jogging", "walking"],
-                    "met_value": [10.0, 8.0, 7.0, 3.5],
+                    "activity_code": ["15605", "12020", "15610", "17160"],
+                    "activity_description": [
+                        "Soccer, competitive",
+                        "Jogging, general, self-selected pace",
+                        "Soccer, casual, general (Taylor Code 540)",
+                        "Walking for pleasure (Taylor Code 010)",
+                    ],
+                    "met_value": [9.5, 7.5, 7.0, 3.5],
                 }
             )
         if "ilike" in sql:
@@ -54,10 +62,10 @@ class AppFakeConn:
                     "activity_code": ["12595", "12020", "12030"],
                     "activity_description": [
                         "running, jogging stroller, outdoors, 6 mph",
-                        "jogging, general",
+                        "Jogging, general, self-selected pace",
                         "jogging, in place",
                     ],
-                    "met_value": [11.5, 7.0, 8.0],
+                    "met_value": [11.5, 7.5, 8.0],
                 }
             )
         if "percentile_cont" in sql:

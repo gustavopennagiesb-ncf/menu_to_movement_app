@@ -23,6 +23,11 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- `03_queries.sql` Q1 verified on Supabase: the Big Mac at 70 kg costs 49 minutes of competitive soccer
+  (MET 9.5), 62 jogging (7.5), 66 casual soccer (7.0) and 132 walking (3.5).
+- The test fakes now carry those real MET values instead of rounded ones, and the card tests tie each
+  number to its own activity. Before, a test asserted that 66 appeared somewhere on the page and called it
+  jogging, when 66 is casual soccer: the same mix-up that put wrong labels in the docs (fixed in e44e3af).
 - **The non-meal count was 2,013 in our notes and is 2,021.** Nothing broke: `refresh_is_meal()` is
   byte-identical to the version in `06_is_meal.sql`, but putting it inside the ETL ran the committed rule
   against the database for the first time (run 5 updated 8 rows; runs 6, 7 and 8 updated none). The old
@@ -89,4 +94,3 @@ Feature freeze Dec 7. Video due Dec 8. Final URL and write-up due Dec 11.
 
 - Same-name items with the same calories look identical in the item menu; add the category or id to the label.
 - Data quality tab: add the Starbucks 2017 vs 2018 limitation (the share without calories is live now).
-- Test fakes: make them closer to the real MET values (real: jogging 12020 = 7.5, casual soccer 15610 = 7.0; the fake jogging row uses 7.0).
