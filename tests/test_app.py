@@ -530,6 +530,13 @@ def test_the_driver_message_is_shown_with_the_credentials_taken_out():
     assert "someproject" not in params
     assert "connection failed" in params
 
+    # and the Supabase pooler names the user in prose. This one reached the live page.
+    pooler = app.safe_error_text(
+        Exception("FATAL: (ENOTFOUND) tenant/user postgres.someproject not found")
+    )
+    assert "someproject" not in pooler
+    assert "not found" in pooler  # the part that says what to fix survives
+
 
 def test_a_long_driver_message_is_cut_short():
     import app

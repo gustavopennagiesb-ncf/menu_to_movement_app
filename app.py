@@ -161,6 +161,12 @@ _REDACTIONS = (
         re.compile(r"(?i)\b(user|username|password|host|hostaddr|dbname|database|port)=\S+"),
         r"\1=[hidden]",
     ),
+    # The Supabase pooler names the user in prose: "tenant/user postgres.someproject not
+    # found". This reached the live page once, so the role name itself is matched too,
+    # wherever it appears: it is always `postgres.<project ref>` and never anything we
+    # would want to show.
+    (re.compile(r"(?i)\btenant/user\s+\S+"), "tenant/user [hidden]"),
+    (re.compile(r"\bpostgres\.\w+"), "[user]"),
     (re.compile(r"\S+@\S+"), "[address]"),
     (re.compile(r"\b\S+\.(?:com|co|net|org|io|dev)\b"), "[host]"),
     (re.compile(r'"[^"]*"'), "[name]"),  # psycopg quotes the user and the database
