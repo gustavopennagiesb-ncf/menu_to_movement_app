@@ -690,6 +690,30 @@ def test_a_blocked_pooler_says_to_wait_as_well_as_to_fix():
     assert "wait a few minutes" in app.BLOCKED_MESSAGE
 
 
+def test_a_connection_string_in_the_password_field_is_recognised():
+    # The settings look complete, the server answers, and the refusal reads exactly like a
+    # wrong password. This cost an afternoon, so the app names it.
+    import app
+    from sqlalchemy.engine import URL, create_engine
+
+    def engine_with(password):
+        return create_engine(
+            URL.create(
+                "postgresql+psycopg2",
+                username="postgres.x",
+                password=password,
+                host="h.example",
+                port=5432,
+                database="postgres",
+            )
+        )
+
+    whole_uri = "postgresql://postgres.x:s3cret@aws-1-us-west-2.pooler.supabase.com:5432/postgres"
+    assert app.password_is_a_connection_string(engine_with(whole_uri))
+    assert not app.password_is_a_connection_string(engine_with("an0rdinaryPassword"))
+    assert "only the part between the colon" in app.PASSWORD_IS_A_URL_MESSAGE
+
+
 def test_settings_shape_describes_without_revealing():
     import app
     from sqlalchemy.engine import URL, create_engine

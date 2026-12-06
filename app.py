@@ -268,6 +268,27 @@ def is_blocked_after_failures(exc: BaseException) -> bool:
     return False
 
 
+PASSWORD_IS_A_URL_MESSAGE = (
+    "The `password` setting holds a whole connection string, not a password. Supabase shows "
+    "`postgresql://user:password@host:5432/postgres`, and only the part between the colon "
+    "after the username and the `@` goes in `password`. The database compares the whole "
+    "string against the real password and refuses it, which reads as a wrong password."
+)
+
+
+def password_is_a_connection_string(engine) -> bool:
+    """True when someone pasted the whole URI into `password`.
+
+    It is an easy mistake and an invisible one: the settings look complete, the server
+    answers, and the refusal reads exactly like a wrong password. It cost us an afternoon.
+    """
+    try:
+        password = engine.url.password or ""
+    except Exception:
+        return False
+    return password.startswith(("postgresql://", "postgres://")) or "@" in password
+
+
 def settings_shape(engine) -> str:
     """What the app actually read, with no value in it: driver, and lengths.
 
@@ -409,8 +430,11 @@ def guarded(label: str, render, *args) -> None:
             st.caption(f"Error type: {type(exc).__name__}.")
             st.button("Try again", key=f"retry-{label}")
         elif is_auth_error(exc):
-            st.error(AUTH_MESSAGE)
             engine = getattr(args[0], "engine", None) if args else None
+            if engine is not None and password_is_a_connection_string(engine):
+                st.error(PASSWORD_IS_A_URL_MESSAGE)
+            else:
+                st.error(AUTH_MESSAGE)
             if engine is not None:
                 st.caption(settings_shape(engine))
             st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
