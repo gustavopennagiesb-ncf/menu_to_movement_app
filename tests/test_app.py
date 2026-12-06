@@ -103,6 +103,42 @@ def test_missing_secrets_tells_the_maintainer_what_to_paste():
     assert "cannot reach its database" not in errors
 
 
+# A page that loads forever is worse than an error page: the reader waits and learns
+# nothing. psycopg2 has no connect timeout of its own, so the app has to set one.
+RECORD_KWARGS_SCRIPT = """
+import streamlit as st
+
+CALLS = []
+
+
+def _record(name, **kwargs):
+    CALLS.append(kwargs)
+    raise RuntimeError("stop here, the engine settings are what this test reads")
+
+
+st.connection = _record
+import app
+app.main()
+st.text(repr(CALLS))
+"""
+
+
+def test_the_connection_gives_up_instead_of_loading_for_ever():
+    at = AppTest.from_string(RECORD_KWARGS_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    recorded = " ".join(t.value for t in at.text)
+    assert "connect_timeout" in recorded, recorded
+    assert "pool_pre_ping" in recorded, recorded
+    # and the timeout is short enough that a reader waits seconds, not minutes
+    assert app_connect_timeout() <= 15
+
+
+def app_connect_timeout() -> int:
+    import app
+
+    return int(app.ENGINE_KWARGS["connect_args"]["connect_timeout"])
+
+
 def test_is_missing_secrets_is_not_confused_with_a_paused_database():
     import app
 

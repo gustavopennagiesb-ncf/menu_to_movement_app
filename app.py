@@ -19,6 +19,23 @@ log = logging.getLogger(__name__)
 # value and are still excluded everywhere by `calories > 0`.
 QUALITY_CHART_COLUMN = "pct_usable"
 
+# psycopg2 has no connect timeout by default: it waits for as long as the operating system
+# lets it for a host that never answers. On Streamlit Cloud that is a page that loads and
+# never finishes, so the reader never sees the message below, which is worse than an error.
+# `connect_timeout` makes the attempt give up in 10 seconds and raise OperationalError,
+# which `is_connection_error` recognises. `pool_pre_ping` checks a pooled connection before
+# reusing it, because the Supabase pooler drops idle connections and the app would otherwise
+# hand out a dead one.
+#
+# Nothing here is a credential: these are engine settings, and they do not depend on what is
+# in the Secrets panel. We do not pass `options` (for a server-side statement_timeout)
+# because the Supabase transaction pooler rejects startup options, and someone pointing the
+# app at port 6543 by mistake should get our message, not a second failure on top of it.
+ENGINE_KWARGS = {
+    "connect_args": {"connect_timeout": 10},
+    "pool_pre_ping": True,
+}
+
 # Column headings for the tables. The queries use database names, which are the right
 # names in SQL and in the write-up; a reader of the app should not have to read them.
 COLUMN_TITLES = {
@@ -357,7 +374,7 @@ def main(conn=None) -> None:
 
     if conn is None:
         try:
-            conn = st.connection("sql")
+            conn = st.connection("sql", **ENGINE_KWARGS)
         except Exception as exc:
             log.exception("could not open the database connection")
             if is_missing_secrets(exc):
