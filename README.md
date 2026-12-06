@@ -2,7 +2,7 @@
 
 Final project for IDC 5130, Databases for Data Science (New College of Florida, Fall 2026).
 
-**App:** https://menutomovementapp.streamlit.app
+**App:** https://menutomovementapp.streamlit.app (live; Big Mac at 70 kg gives 49, 62, 66 and 132 minutes)
 
 The Supabase free plan pauses a project after a week without use, and a paused project makes
 every tab say so instead of showing numbers. Open the project once in Supabase before reading

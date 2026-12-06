@@ -22,9 +22,13 @@ Last updated: Dec 6, 2026, 2:50 PM (ET). Update this file in the same pull reque
 
 ## Done (Dec 6)
 
-- **The app is deployed and reachable: https://menutomovementapp.streamlit.app** The URL is in
-  the README. It does not show numbers yet, and the reason is in the next point.
-- The deploy failed three times over, and each failure hid the next one, which is worth writing
+- **The app is live and verified: https://menutomovementapp.streamlit.app** Checked against the
+  live database: McDonald's Big Mac at 70 kg gives 49 competitive soccer, 62 jogging, 66 casual
+  soccer and 132 walking, each under the right activity, which is the check in `CLAUDE.md`. The
+  Data quality tab reads 35,816 meals, 2,021 non-meals, 10,153 rejected rows and 17.3% without a
+  calorie value, all matching the verified counts, and the new usable-share chart gives 76.8%
+  for 2017 and 83.4% for 2018 against the real data.
+- The deploy failed five times over, and each failure hid the next one, which is worth writing
   down because the first message we wrote sent us to the wrong place twice.
   1. The Secrets panel was empty. The app said only "The app cannot reach its database", so we
      added a message naming what to paste (fixed Dec 6, commit cc143f5).
@@ -32,16 +36,34 @@ Last updated: Dec 6, 2026, 2:50 PM (ET). Update this file in the same pull reque
      an unreachable host is a wait, not an error, and the reader never reaches any message. The
      engine now has `connect_timeout` and `pool_pre_ping`, and every connection gets a 20 second
      `statement_timeout`, because a pooler can accept the socket and then never answer.
-  3. The real cause was none of that: **psycopg2 was not installed on the server.** Every other
+  3. psycopg2 was not installed on the server. Every other
      package installed, so `requirements.txt` was being read; psycopg2-binary has no wheel for
      the newest Python releases, so pip tried to build it from source, needed `pg_config` and
      failed, while the app still started. We now also require psycopg 3, which has wheels, and
      `app.available_driver()` uses whichever one is importable. Nothing in the Secrets changed.
-  The app also used to hide the error text, which is right in general (a driver error carries the
-  host and the user) but turned a one-line fix into hours of guessing. A missing module name is
-  not a credential, so that one error now names the module.
-- **What is left is not code: the Supabase project is paused.** Every tab now says so. Opening
-  the project once in Supabase wakes it, and the app should show numbers straight after.
+  4. Then the pooler host was from the wrong region, and then had the wrong prefix: it is
+     `aws-1`, not `aws-0`. A pooler host of another region accepts the connection and never
+     answers, which is indistinguishable from a paused project.
+  5. **The real one, which survived everything above:** the `password` setting held the whole
+     connection string. Supabase shows `postgresql://user:password@host:5432/postgres`, and all
+     109 characters of it went into `password` instead of the part between the colon and the
+     `@`. The settings look complete, the server answers, and the refusal reads exactly like a
+     wrong password, so it outlived a password reset, the host fix and several reboots.
+
+  Along the way our own retries tripped the pooler's circuit breaker: with wrong credentials the
+  app tried once per tab, per query and per reload, and the server then refuses new connections
+  for a few minutes even with correct ones, which makes the next attempt look like a new
+  problem. The first refusal now stops the rest of the run.
+
+  **What the app learned from it.** It used to show only the exception class, which is right in
+  general (a driver error carries the host and the user) but turned one-line fixes into hours of
+  guessing. It now tells seven failures apart and names each: a missing driver (with the
+  module), empty settings, an unreachable host, a cancelled query, refused credentials, a
+  blocked pooler, and a connection string in the password field. It also reports the driver and
+  the *lengths* of the username and password it read, which is what finally settled this one.
+  Values never reach the page: `safe_error_text` strips hosts, users and connection strings, and
+  `test_paused_database_never_shows_the_host_or_the_user` caught two real leaks while this was
+  written, one of them live.
 - An independent read-only audit of `queries.py` and all of `sql/` found a real drift: the five
   graded queries in `03_queries.sql` did not apply `m.is_meal`, while `queries.py` does, so the
   scripts the professor reads and the app answered the same question differently. Q2 reported
