@@ -17,12 +17,26 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 
 | What | Owner | Notes |
 |---|---|---|
-| Run `04` -> `05` (twice) -> `06` -> `03` in the Supabase SQL Editor and keep the output | Gustavo | The scripts are now all in `sql/`. Not yet run against any database |
+| Run `06` and `03` in the Supabase SQL Editor and keep the output | Gustavo | `04` and `05` are done, see below |
 | Run `sql/07_advanced_queries.sql` on Supabase; optionally add `refresh materialized view concurrently mv_meal_minutes;` at the end of `05_etl.sql`, and use the new queries in `queries.py` | Pedri | Needs the database owner's approval (adds indexes and one materialized view, no table changes) |
 
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- `05_etl.sql` ran on Supabase with the `is_meal` step in it. A repeat run inserts 0 and updates 0 in every
+  step, the new one included, and the counts match what was verified before:
+
+  | step | rows_in | inserted | updated | unchanged | rejected |
+  |---|---|---|---|---|---|
+  | restaurant | 96 | 0 | 0 | 96 | 0 |
+  | food_category | 11 | 0 | 0 | 11 | 0 |
+  | menu_item | 37,837 | 0 | 0 | 37,837 | 0 |
+  | item_year | 55,066 | 0 | 0 | 55,066 | 10,153 |
+  | activity | 1,111 | 0 | 0 | 1,111 | 0 |
+  | is_meal | 37,837 | 0 | 0 | 37,837 | 0 |
+
+  Reconciliation holds: 55,066 loaded + 10,153 rejected = 65,219 read. The script's own check would have
+  aborted the run otherwise. Still to run on Supabase: `06_is_meal.sql` and `03_queries.sql`.
 - The share of item-years without a calorie value is now a live number (rule 4): `calc.pct_without_calories`
   derives it from `coverage_by_year`, the Data quality tab shows it as a metric, and the assumptions text
   reads it instead of the hard-coded "about 17%". A test runs the app against different coverage and checks
