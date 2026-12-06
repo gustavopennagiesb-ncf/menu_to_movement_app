@@ -3,6 +3,7 @@
 Layout only. SQL lives in queries.py, formulas in calc.py, custom HTML in ui.py."""
 
 import logging
+import re
 
 import pandas as pd
 import plotly.express as px
@@ -149,6 +150,35 @@ DRIVER_MISSING_MESSAGE = (
 )
 
 
+# Anything in a driver message that could be a credential or identify the server. The
+# driver's own words are the most useful thing on the page when a connection fails, and
+# hiding all of them has now sent us down two wrong paths; hiding only these keeps both.
+_REDACTIONS = (
+    (re.compile(r"postgres(?:ql)?://\S*"), "[connection string]"),
+    # psycopg writes connection parameters as key=value, with no quotes and no host name
+    # to recognise: `(user=postgres.someproject)`. The leak test caught this one.
+    (
+        re.compile(r"(?i)\b(user|username|password|host|hostaddr|dbname|database|port)=\S+"),
+        r"\1=[hidden]",
+    ),
+    (re.compile(r"\S+@\S+"), "[address]"),
+    (re.compile(r"\b\S+\.(?:com|co|net|org|io|dev)\b"), "[host]"),
+    (re.compile(r'"[^"]*"'), "[name]"),  # psycopg quotes the user and the database
+)
+
+
+def safe_error_text(exc: BaseException, limit: int = 300) -> str:
+    """What the driver said, with the host, the user and anything like them taken out.
+
+    "FATAL: Tenant or user not found" and "password authentication failed" name the fix
+    straight away, and neither is a secret. The parts that are, a public page never shows.
+    """
+    text = " ".join(str(exc).split())
+    for pattern, placeholder in _REDACTIONS:
+        text = pattern.sub(placeholder, text)
+    return text[:limit] + ("..." if len(text) > limit else "")
+
+
 def available_driver():
     """The PostgreSQL driver that is actually installed, named as SQLAlchemy names it.
 
@@ -278,10 +308,7 @@ def guarded(label: str, render, *args) -> None:
             st.button("Try again", key=f"retry-{label}")
         elif is_connection_error(exc):
             st.error(DB_DOWN_MESSAGE)
-            st.caption(
-                "Opening the project once in Supabase wakes it up. "
-                f"Error type: {type(exc).__name__}."
-            )
+            st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
             st.button("Try again", key=f"retry-{label}")
         else:
             st.error(f"{label} could not be loaded.")
@@ -508,7 +535,7 @@ def main(conn=None) -> None:
                 st.caption(f"Error type: {type(exc).__name__}.")
             elif is_connection_error(exc):
                 st.error(DB_DOWN_MESSAGE)
-                st.caption(f"Error type: {type(exc).__name__}.")
+                st.caption(f"{type(exc).__name__}: {safe_error_text(exc)}")
             else:
                 st.error("The app cannot reach its database.")
                 st.caption(f"Error type: {type(exc).__name__}.")

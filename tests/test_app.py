@@ -504,6 +504,39 @@ def test_paused_database_names_the_exception_type_for_the_team():
     assert "OperationalError" in all_text(run_down())
 
 
+def test_the_driver_message_is_shown_with_the_credentials_taken_out():
+    # Showing only the exception class twice sent us to the wrong cause: the driver's own
+    # first line ("Tenant or user not found") names the fix. What it must never carry is
+    # the host, the user or a connection string.
+    import app
+
+    real = (
+        'connection to server at "aws-0-us-west-2.pooler.supabase.com" (1.2.3.4), '
+        'port 5432 failed: FATAL: password authentication failed for user "postgres.abcdef"'
+    )
+    safe = app.safe_error_text(Exception(real))
+    assert "password authentication failed" in safe
+    assert "pooler.supabase.com" not in safe
+    assert "abcdef" not in safe
+
+    tenant = app.safe_error_text(Exception("FATAL: Tenant or user not found"))
+    assert tenant == "FATAL: Tenant or user not found"
+
+    url = app.safe_error_text(Exception("could not parse postgresql://u:p@h.com:5432/db"))
+    assert "p@h.com" not in url and ":p@" not in url
+
+    # psycopg also writes parameters as key=value, with nothing in them to recognise
+    params = app.safe_error_text(Exception("connection failed (user=postgres.someproject)"))
+    assert "someproject" not in params
+    assert "connection failed" in params
+
+
+def test_a_long_driver_message_is_cut_short():
+    import app
+
+    assert len(app.safe_error_text(Exception("x " * 500))) <= 303
+
+
 def test_a_query_error_that_is_not_the_network_shows_its_own_message():
     at = AppTest.from_string(QUERY_ERROR_SCRIPT, default_timeout=30).run()
     assert not at.exception, [e.value for e in at.exception]
