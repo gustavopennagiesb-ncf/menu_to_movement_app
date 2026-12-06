@@ -23,6 +23,11 @@ Last updated: Dec 5, 2026, 4:45 PM (ET). Update this file in the same pull reque
 ## Done (Dec 5)
 
 - Small polish from the code review: message when default activities are missing, "Type an activity" in Explore, "<1" instead of "0" minutes on result cards (39 tests pass).
+- The app no longer shows a traceback when the database is unreachable. Each tab is wrapped in
+  `app.guarded()`: a paused Supabase project gives a plain message and a "Try again" button, and a query
+  that fails for another reason only takes down its own tab. Only the exception class name reaches the
+  page, never the message, because psycopg2 puts the host and the user in it; the full error goes to the
+  server log. 47 tests pass (8 new).
 - `sql/` now holds all five scripts: `03_queries.sql`, `04_final_schema.sql` and `05_etl.sql` were copied from
   Appendices B, C and D of the project doc. `menu_item.is_meal` is part of `04`, and `refresh_is_meal()` moved
   from `06` to `05` so the ETL calls it as its last step (on a fresh database `05` runs before `06`, so the

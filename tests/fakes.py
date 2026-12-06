@@ -1,6 +1,11 @@
 import pandas as pd
+from sqlalchemy.exc import OperationalError
 
 SEARCHES = []  # every activity search term the fake database receives
+
+# A host name and a user that must never reach the page: the real error text carries them
+FAKE_HOST = "db.pausedproject.supabase.co"
+FAKE_USER = "postgres.pausedproject"
 
 
 class RecordingConn:
@@ -111,4 +116,28 @@ class NoDefaultsConn(AppFakeConn):
     def query(self, sql, params=None, ttl=None):
         if "activity_code in" in sql:
             return pd.DataFrame(columns=["activity_code", "activity_description", "met_value"])
+        return super().query(sql, params, ttl)
+
+
+class DownConn:
+    """Every query fails the way a paused Supabase project fails.
+
+    The Supabase free plan pauses a project after a week without use, and then the
+    host name no longer resolves. psycopg2 puts the host and the user in the message,
+    so this fake carries them too: the app must not show them on the page."""
+
+    def query(self, sql, params=None, ttl=None):
+        orig = Exception(
+            f'could not translate host name "{FAKE_HOST}" to address: '
+            f"nodename nor servname provided (user={FAKE_USER})"
+        )
+        raise OperationalError(sql, params or {}, orig)
+
+
+class SlowQueryErrorConn(AppFakeConn):
+    """The connection works but one query fails for a reason that is not the network."""
+
+    def query(self, sql, params=None, ttl=None):
+        if "percentile_cont" in sql:
+            raise ValueError("relation \"food_category\" does not exist")
         return super().query(sql, params, ttl)

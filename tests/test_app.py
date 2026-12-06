@@ -143,3 +143,97 @@ def test_blank_explore_search_asks_for_an_activity():
     explore_box.set_value("   ").run()
     assert not at.exception, [e.value for e in at.exception]
     assert any("Type an activity" in i.value for i in at.info)
+
+
+# ===== the database is unreachable (Supabase free plan pauses after a week idle) =====
+
+DOWN_SCRIPT = """
+import app
+from tests.fakes import DownConn
+app.main(DownConn())
+"""
+
+QUERY_ERROR_SCRIPT = """
+import app
+from tests.fakes import SlowQueryErrorConn
+app.main(SlowQueryErrorConn())
+"""
+
+
+def all_text(at):
+    """Every piece of text the page shows, so a test can prove something is absent."""
+    parts = []
+    for name in ("markdown", "caption", "text", "code", "error", "warning", "info", "success", "metric"):
+        for element in getattr(at, name, []):
+            parts.append(str(element.value))
+    return " ".join(parts)
+
+
+def run_down():
+    at = AppTest.from_string(DOWN_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    return at
+
+
+def test_paused_database_shows_a_message_instead_of_a_traceback():
+    at = run_down()
+    assert any("database is not responding" in e.value for e in at.error)
+    # the four tabs still render, so the page is usable and says what is wrong
+    assert [t.label for t in at.tabs] == ["Meal", "Compare chains", "Explore", "Data quality"]
+
+
+def test_every_tab_reports_the_paused_database():
+    # one message per tab: whichever tab the reader opens, it explains itself
+    assert len(run_down().error) == 4
+
+
+def test_paused_database_never_shows_the_host_or_the_user():
+    from tests.fakes import FAKE_HOST, FAKE_USER
+
+    text = all_text(run_down())
+    assert FAKE_HOST not in text
+    assert FAKE_USER not in text
+    assert "supabase.co" not in text
+
+
+def test_paused_database_names_the_exception_type_for_the_team():
+    assert "OperationalError" in all_text(run_down())
+
+
+def test_a_query_error_that_is_not_the_network_shows_its_own_message():
+    at = AppTest.from_string(QUERY_ERROR_SCRIPT, default_timeout=30).run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert any("could not be loaded" in e.value for e in at.error)
+    assert not any("database is not responding" in e.value for e in at.error)
+    # the tabs that do work still show their numbers
+    assert "Big Mac" in all_text(at)
+
+
+def test_is_connection_error_recognises_a_paused_or_unreachable_database():
+    import app
+
+    for message in (
+        'could not translate host name "db.x.supabase.co" to address',
+        "connection refused",
+        "server closed the connection unexpectedly",
+        "connection timed out",
+        "could not connect to server",
+        "SSL connection has been closed unexpectedly",
+    ):
+        assert app.is_connection_error(Exception(message)), message
+
+
+def test_is_connection_error_says_no_to_an_ordinary_bug():
+    import app
+
+    assert not app.is_connection_error(ValueError("division by zero"))
+    assert not app.is_connection_error(KeyError("calories"))
+
+
+def test_is_connection_error_looks_at_the_cause_too():
+    import app
+
+    inner = Exception("connection refused")
+    outer = RuntimeError("query failed")
+    outer.__cause__ = inner
+    assert app.is_connection_error(outer)

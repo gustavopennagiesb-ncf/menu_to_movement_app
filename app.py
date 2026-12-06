@@ -2,6 +2,8 @@
 
 Layout only. SQL lives in queries.py, formulas in calc.py, custom HTML in ui.py."""
 
+import logging
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
@@ -9,6 +11,32 @@ import streamlit as st
 import queries as q
 import ui
 from calc import game_equivalent, max_kcal_for_budget, minutes_needed
+
+log = logging.getLogger(__name__)
+
+DB_DOWN_MESSAGE = (
+    "The database is not responding. The Supabase free plan pauses a project after a week "
+    "without use, so this is usually temporary."
+)
+
+# Words that mean "the database is unreachable", not "this query is wrong".
+# The class name is matched too: SQLAlchemy raises OperationalError for a dropped connection.
+_CONNECTION_MARKERS = (
+    "operationalerror",
+    "interfaceerror",
+    "could not connect",
+    "could not translate host name",
+    "connection refused",
+    "connection timed out",
+    "timeout expired",
+    "server closed the connection",
+    "ssl connection has been closed",
+    "terminating connection",
+    "too many clients",
+    "no route to host",
+    "network is unreachable",
+    "name or service not known",
+)
 
 SHORT_NAMES = {
     "15605": "Competitive soccer",
@@ -26,6 +54,45 @@ ASSUMPTIONS = """
 - Items with no calorie value (about 17% of rows) are hidden, never treated as zero.
 - Add-ons, substitutions, upgrades and items under 30 kcal are excluded from meal views.
 """
+
+
+def is_connection_error(exc: BaseException) -> bool:
+    """True when `exc` means the database is unreachable, paused or dropped the connection.
+
+    Walks the chain of causes, because SQLAlchemy wraps the driver's own error."""
+    seen = set()
+    while exc is not None and id(exc) not in seen:
+        seen.add(id(exc))
+        text = f"{type(exc).__name__} {exc}".lower()
+        if any(marker in text for marker in _CONNECTION_MARKERS):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
+def guarded(label: str, render, *args) -> None:
+    """Run one tab. A reader sees a message, never a traceback.
+
+    Only the exception class name reaches the page: the message can carry the host,
+    the user or the whole connection string, and those never go on a public page.
+    The full error goes to the server log, where only the team can read it."""
+    try:
+        render(*args)
+    except Exception as exc:
+        log.exception("tab %r failed", label)
+        if is_connection_error(exc):
+            st.error(DB_DOWN_MESSAGE)
+            st.caption(
+                "Opening the project once in Supabase wakes it up. "
+                f"Error type: {type(exc).__name__}."
+            )
+            st.button("Try again", key=f"retry-{label}")
+        else:
+            st.error(f"{label} could not be loaded.")
+            st.caption(
+                "The other tabs may still work. "
+                f"Error type: {type(exc).__name__}."
+            )
 
 
 def _short(code: str, description: str) -> str:
@@ -189,22 +256,31 @@ def render_quality(conn) -> None:
 def main(conn=None) -> None:
     st.set_page_config(page_title="Menu to Movement", page_icon="🏃", layout="wide")
     ui.inject_css()
-    if conn is None:
-        conn = st.connection("sql")
     st.title("Menu to Movement")
     st.caption("What does a meal cost in exercise?  minutes = kcal / (MET x weight in kg) x 60")
+
+    if conn is None:
+        try:
+            conn = st.connection("sql")
+        except Exception as exc:
+            log.exception("could not open the database connection")
+            st.error(DB_DOWN_MESSAGE if is_connection_error(exc) else "The app cannot reach its database.")
+            st.caption(f"Error type: {type(exc).__name__}.")
+            st.button("Try again")
+            return
+
     weight_kg = st.sidebar.slider("Your weight (kg)", 40, 150, 70)
     st.sidebar.caption("Used by every tab.")
 
     meal, compare, explore, quality = st.tabs(["Meal", "Compare chains", "Explore", "Data quality"])
     with meal:
-        render_meal(conn, weight_kg)
+        guarded("Meal", render_meal, conn, weight_kg)
     with compare:
-        render_compare(conn, weight_kg)
+        guarded("Compare chains", render_compare, conn, weight_kg)
     with explore:
-        render_explore(conn, weight_kg)
+        guarded("Explore", render_explore, conn, weight_kg)
     with quality:
-        render_quality(conn)
+        guarded("Data quality", render_quality, conn)
 
 
 if __name__ == "__main__":
