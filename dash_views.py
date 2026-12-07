@@ -60,7 +60,8 @@ log = logging.getLogger(__name__)
 
 # One place for the colours the charts need, because a Plotly figure cannot read a CSS file.
 # `assets/style.css` has the same values as variables; change both together.
-ACCENT = "#C2410C"
+ACCENT = "#C2410C"  # food: calories, menus
+MOVE = "#15803D"    # movement: minutes of activity
 INK = "#1C1917"
 MUTED = "#6B645F"
 LINE = "#E8E0DA"
@@ -84,6 +85,48 @@ GROUP_ICONS = {
     "Conditioning Exercise": "\U0001F3CB\ufe0f", "Home Activities": "\U0001F9F9",
     "Lawn and Garden": "\U0001F33F", "Music Playing": "\U0001F3B5",
 }
+
+
+# Food icons, picked from the item's name first (the menu category is often too broad, a
+# "Sandwiches" item can be a wrap or a burger) and from its category when the name says nothing.
+FOOD_WORDS = (
+    (("burger", "whopper", "big mac", "quarter pounder", "slider", "krystal"), "\U0001F354"),
+    (("pizza", "calzone", "stromboli"), "\U0001F355"),
+    (("taco", "burrito", "quesadilla", "nacho", "chalupa"), "\U0001F32E"),
+    (("salad", "bowl"), "\U0001F957"),
+    (("fries", "potato", "tots", "hash brown"), "\U0001F35F"),
+    (("nugget", "chicken", "wing", "tender", "strip"), "\U0001F357"),
+    (("hot dog", "corn dog", "pretzel dog"), "\U0001F32D"),
+    (("shake", "blizzard", "sundae", "ice cream", "frosty", "cone", "mcflurry"), "\U0001F366"),
+    (("cookie", "brownie"), "\U0001F36A"),
+    (("donut", "doughnut"), "\U0001F369"),
+    (("cake", "pie", "cheesecake"), "\U0001F370"),
+    (("coffee", "latte", "cappuccino", "mocha", "espresso", "americano", "macchiato"), "\u2615"),
+    (("soda", "coke", "cola", "sprite", "lemonade", "tea", "slurpee", "juice", "smoothie", "drink"), "\U0001F964"),
+    (("pancake", "waffle", "french toast"), "\U0001F95E"),
+    (("egg", "omelet", "breakfast", "biscuit", "muffin", "bagel", "croissant"), "\U0001F373"),
+    (("sandwich", "sub", "wrap", "melt", "panini", "hoagie"), "\U0001F96A"),
+    (("soup", "chili", "chowder"), "\U0001F372"),
+    (("pasta", "spaghetti", "fettuccine", "alfredo", "mac & cheese", "lasagna", "noodle"), "\U0001F35D"),
+    (("shrimp", "fish", "salmon", "crab", "lobster", "tilapia"), "\U0001F364"),
+    (("steak", "sirloin", "ribeye", "rib eye", "ribs", "brisket"), "\U0001F969"),
+    (("rice", "fried rice", "orange chicken"), "\U0001F35A"),
+)
+CATEGORY_ICONS = {
+    "Burgers": "\U0001F354", "Pizza": "\U0001F355", "Salads": "\U0001F957", "Sandwiches": "\U0001F96A",
+    "Fried Potatoes": "\U0001F35F", "Beverages": "\U0001F964", "Desserts": "\U0001F370",
+    "Baked Goods": "\U0001F950", "Soup": "\U0001F372", "Appetizers & Sides": "\U0001F35F",
+    "Entrees": "\U0001F37D\ufe0f",
+}
+
+
+def food_icon(item_name: str, category: str | None = None) -> str:
+    """An emoji for a menu item; decoration only, never read by a formula."""
+    name = (item_name or "").lower()
+    for words, icon in FOOD_WORDS:
+        if any(w in name for w in words):
+            return icon
+    return CATEGORY_ICONS.get(category or "", "\U0001F37D\ufe0f")
 
 
 def activity_icon(code, heading=None) -> str:
@@ -132,6 +175,7 @@ def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = 
     """The item is the heading; where it comes from and its calories sit under it. `headline`
     is (minutes, activity): the one number the reader came for, set large on the right."""
     children = [
+        html.Div(food_icon(item_name), className="m2m-food-badge", **{"aria-hidden": "true"}),
         html.H2(item_name, className="m2m-hero-title"),
         html.Div(
             [
@@ -1180,7 +1224,7 @@ def compare_result(conn, code: str, weight_kg: float, show_all: bool = False, hi
         for _, r in shown.iterrows()
     ]
     shown = shown.assign(chain_label=labels)
-    colors = [HIGHLIGHT if c == highlight else ACCENT for c in shown["restaurant_name"]]
+    colors = [HIGHLIGHT if c == highlight else MOVE for c in shown["restaurant_name"]]
 
     height = chart_height(shown["chain_label"], row=24, base=40)
     cols = ["restaurant_name", "median_kcal", "minutes"]
@@ -1302,7 +1346,12 @@ def pick_card(row, minutes: float) -> html.Div:
     """One meal that fits the budget: chain, item, calories and the minutes it takes."""
     return html.Div(
         [
-            html.Div(row["restaurant_name"], className="m2m-card-label"),
+            html.Div(
+                [html.Span(food_icon(row["item_name"], row.get("category_name")), className="m2m-pick-icon",
+                           **{"aria-hidden": "true"}),
+                 html.Span(row["restaurant_name"], className="m2m-card-label")],
+                className="m2m-pick-head",
+            ),
             html.Div(row["item_name"], className="m2m-pick-name"),
             html.Div(
                 [

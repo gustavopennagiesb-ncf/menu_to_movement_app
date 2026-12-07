@@ -603,7 +603,8 @@ def test_the_what_changed_tab_exists_and_renders_through_the_app(client):
 
 def test_the_hero_leads_with_the_item_and_has_no_small_label_above_it():
     hero = views.hero("Big Mac", 540, "McDonald's")
-    children = list(hero.children)
+    # the food icon is decoration (aria-hidden), not a text label, so it is left out here
+    children = [c for c in hero.children if getattr(c, "className", "") != "m2m-food-badge"]
     assert children[0].className == "m2m-hero-title" and text_of(children[0]) == "Big Mac"
     assert "McDonald's" in text_of(children[1]) and "540 kcal" in text_of(children[1])
 
@@ -857,7 +858,7 @@ def test_compare_highlights_the_meal_tab_chain_and_labels_hours():
     tree = views.compare_result(AppFakeConn(), "12020", 70, False, "Zaxby's")
     bar = figures(tree)[0].data[0]
     colors = dict(zip(bar.y, bar.marker.color))
-    assert colors["Zaxby's"] == views.HIGHLIGHT and colors["Hooters"] == views.ACCENT
+    assert colors["Zaxby's"] == views.HIGHLIGHT and colors["Hooters"] == views.MOVE
     assert all(" min" in t or t.endswith(" h") for t in bar.text)
     assert "picked in the Meal tab" in text_of(tree)
 
@@ -874,3 +875,10 @@ def test_weight_readout_also_shows_pounds():
 
     text = text_of(app_dash.show_weight(70))
     assert "70" in text and "kg" in text and "154 lb" in text
+
+
+def test_food_icon_reads_the_name_first_then_the_category():
+    assert views.food_icon("Big Mac") == "\U0001F354"
+    assert views.food_icon("Large French Fries") == "\U0001F35F"
+    assert views.food_icon("Mystery Plate", "Salads") == "\U0001F957"
+    assert views.food_icon("Mystery Plate") == "\U0001F37D️"

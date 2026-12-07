@@ -27,6 +27,10 @@ FONT = (
     "&family=Instrument+Serif&display=swap"
 )
 
+# A small icon in front of each tab name (decoration; the tab ids and names stay the same)
+TAB_ICONS = {"meal": "\U0001F354", "compare": "\U0001F4CA", "explore": "\U0001F50E",
+             "changed": "\U0001F504", "quality": "\u2705"}
+
 app = Dash(
     __name__,
     external_stylesheets=[dbc.themes.BOOTSTRAP, FONT],
@@ -163,6 +167,12 @@ def page() -> html.Div:
                 children=[
                     html.Div(
                         [
+                            html.Div(
+                                [html.Span("\U0001F354", className="m2m-motif-food"),
+                                 html.Span(className="m2m-motif-track"),
+                                 html.Span("\U0001F3C3", className="m2m-motif-run")],
+                                className="m2m-motif", **{"aria-hidden": "true"},
+                            ),
                             html.H1("Menu to Movement", className="m2m-title"),
                             html.P("What does a restaurant meal cost in exercise?", className="m2m-sub"),
                         ]
@@ -215,7 +225,8 @@ def page() -> html.Div:
                                 dbc.Tabs(
                                     id="tabs",
                                     active_tab="meal",
-                                    children=[dbc.Tab(label=label, tab_id=tab_id) for tab_id, label in views.TABS],
+                                    children=[dbc.Tab(label=f"{TAB_ICONS.get(tab_id, '')} {label}".strip(), tab_id=tab_id)
+                                              for tab_id, label in views.TABS],
                                 ),
                                 html.Div(id="tab-body", className="m2m-body"),
                             ],

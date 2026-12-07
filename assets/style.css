@@ -382,3 +382,58 @@ html, body {
   .m2m-formula { font-size: 0.7rem; padding: 6px 12px; }
 }
 .m2m-readout-alt { color: var(--muted); font-size: 0.95rem; margin-left: 4px; }
+
+
+/* ==== Round 2: two colours with a meaning, food icons and motion ====
+   Orange is food (calories, menus); green is movement (minutes, activities). */
+:root {
+  --move: #15803D;
+  --move-soft: #ECFDF3;
+  --on-dark-move: #86EFAC;
+}
+.m2m-header {
+  background:
+    radial-gradient(60% 120% at 92% -10%, rgba(251, 146, 60, 0.40), transparent 60%),
+    radial-gradient(45% 90% at 0% 115%, rgba(34, 197, 94, 0.30), transparent 70%),
+    var(--dark);
+}
+.m2m-result .m2m-card-number, .m2m-meal-big { color: var(--move); }
+.m2m-big-number, .m2m-hero .m2m-result .m2m-card-number { color: var(--on-dark-move); }
+.m2m-bar-fill { background: linear-gradient(90deg, #22C55E, var(--move)); }
+.m2m-act-lead { box-shadow: 0 0 0 1.5px var(--move), var(--shadow-soft); }
+.m2m-tag-lead { color: var(--move); background: var(--move-soft); }
+
+/* header motif: a burger, a track, and a runner jogging along it */
+.m2m-motif { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 1.6rem; width: 180px; position: relative; }
+.m2m-motif-track { flex: 1; height: 2px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, rgba(253,251,247,0.45) 0 6px, transparent 6px 12px); }
+.m2m-motif-run { display: inline-block; transform: scaleX(-1); animation: m2m-jog 3.2s var(--ease) infinite alternate; }
+@keyframes m2m-jog { from { transform: scaleX(-1) translateX(0); } to { transform: scaleX(-1) translateX(-6px) translateY(-2px); } }
+
+/* the item's food icon, on a plate */
+.m2m-food-badge { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; font-size: 2.1rem;
+  background: rgba(253, 251, 247, 0.10); box-shadow: 0 0 0 1px rgba(253, 251, 247, 0.18); margin-bottom: 14px;
+  animation: m2m-pop 600ms var(--ease) both; }
+.m2m-pick-head { display: flex; align-items: center; gap: 8px; }
+.m2m-pick-icon { font-size: 1.4rem; line-height: 1; }
+
+/* motion: cards rise one after the other, bars fill from the left, the big number pops in */
+@keyframes m2m-pop { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+@keyframes m2m-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.m2m-acts > .m2m-card, .m2m-picks > .m2m-card, .m2m-cards > .m2m-card { animation: m2m-rise 600ms var(--ease) both; }
+.m2m-acts > :nth-child(2), .m2m-picks > :nth-child(2), .m2m-cards > :nth-child(2) { animation-delay: 70ms; }
+.m2m-acts > :nth-child(3), .m2m-picks > :nth-child(3), .m2m-cards > :nth-child(3) { animation-delay: 140ms; }
+.m2m-acts > :nth-child(4), .m2m-picks > :nth-child(4), .m2m-cards > :nth-child(4) { animation-delay: 210ms; }
+.m2m-acts > :nth-child(n+5), .m2m-picks > :nth-child(n+5), .m2m-cards > :nth-child(n+5) { animation-delay: 280ms; }
+.m2m-bar-fill { transform-origin: left center; animation: m2m-grow 900ms var(--ease) 200ms both; }
+.m2m-big-value { animation: m2m-pop 700ms var(--ease) 120ms both; }
+.m2m-card { transition: transform 300ms var(--ease), box-shadow 300ms var(--ease); }
+@media (hover: hover) { .m2m-card:hover { box-shadow: 0 1px 1px rgba(28,25,23,0.04), 0 22px 40px -20px rgba(28,25,23,0.28); } }
+
+/* the weight stays in reach while scrolling on a wide screen */
+@media (min-width: 900px) { .m2m-side { position: sticky; top: 10px; z-index: 20; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .m2m-motif-run, .m2m-food-badge, .m2m-big-value, .m2m-bar-fill,
+  .m2m-acts > .m2m-card, .m2m-picks > .m2m-card, .m2m-cards > .m2m-card { animation: none; }
+}
