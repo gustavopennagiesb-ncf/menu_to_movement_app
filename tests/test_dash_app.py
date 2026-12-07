@@ -353,7 +353,7 @@ def call(client, output, inputs, state=None):
 def test_the_page_loads(client):
     assert client.get("/").status_code == 200
     layout = client.get("/_dash-layout").get_data(as_text=True)
-    assert "Menu to Movement" in layout and "Your body" in layout
+    assert "Menu to Movement" in layout and "Your weight" in layout
 
 
 def test_selecting_the_quality_tab_renders_it(client):

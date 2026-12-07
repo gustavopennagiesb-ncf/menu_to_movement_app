@@ -102,19 +102,28 @@ def page() -> html.Div:
                         children=html.Div(
                             className="m2m-core",
                             children=[
-                            html.H2("Your body", className="m2m-h2"),
-                            html.Label("Weight", htmlFor="weight", className="m2m-field-label"),
-                            html.Div(id="weight-readout", className="m2m-readout"),
-                            dcc.Slider(
-                                id="weight",
-                                min=40,
-                                max=150,
-                                step=1,
-                                value=views.DEFAULT_WEIGHT,
-                                marks={40: "40", 70: "70", 100: "100", 150: "150"},
-                                updatemode="mouseup",
-                            ),
-                            html.P("Every tab uses this weight.", className="m2m-caption"),
+                                html.Div(
+                                    [
+                                        html.Label("Your weight", htmlFor="weight", className="m2m-field-label"),
+                                        html.Div(id="weight-readout", className="m2m-readout"),
+                                    ],
+                                    className="m2m-side-head",
+                                ),
+                                html.Div(
+                                    [
+                                        dcc.Slider(
+                                            id="weight",
+                                            min=40,
+                                            max=150,
+                                            step=1,
+                                            value=views.DEFAULT_WEIGHT,
+                                            marks={40: "40", 70: "70", 100: "100", 150: "150"},
+                                            updatemode="mouseup",
+                                        ),
+                                        html.P("Every tab uses this weight.", className="m2m-caption"),
+                                    ],
+                                    className="m2m-side-body",
+                                ),
                             ],
                         ),
                     ),

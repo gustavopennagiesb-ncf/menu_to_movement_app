@@ -111,20 +111,35 @@ def stat_card(label: str, value: str, hint: str | None = None) -> html.Div:
     return html.Div(children, className="m2m-card")
 
 
-def hero(item_name: str, kcal: float, restaurant: str) -> html.Div:
-    """The item is the heading; where it comes from and its calories sit under it."""
-    return html.Div(
+def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = None) -> html.Div:
+    """The item is the heading; where it comes from and its calories sit under it. `headline`
+    is (minutes, activity): the one number the reader came for, set large on the right."""
+    children = [
+        html.H2(item_name, className="m2m-hero-title"),
+        html.Div(
+            [
+                html.Span(restaurant, className="m2m-hero-place"),
+                html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"),
+            ],
+            className="m2m-hero-meta",
+        ),
+    ]
+    if headline is None:
+        return html.Div(children, className="m2m-hero")
+    minutes, activity = headline
+    big = html.Div(
         [
-            html.H2(item_name, className="m2m-hero-title"),
             html.Div(
-                [
-                    html.Span(restaurant, className="m2m-hero-place"),
-                    html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"),
-                ],
-                className="m2m-hero-meta",
+                [html.Span(minutes_text(minutes), className="m2m-big-number"), html.Span(" min", className="m2m-big-unit")],
+                className="m2m-big-value",
             ),
+            html.Div(f"of {activity.lower()} to burn it off", className="m2m-big-label"),
         ],
-        className="m2m-hero",
+        className="m2m-big",
+    )
+    return html.Div(
+        [html.Div(children, className="m2m-hero-text"), big],
+        className="m2m-hero m2m-hero-split",
     )
 
 
@@ -477,9 +492,11 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         )
     defaults = _with_minutes(default_rows, kcal, weight_kg)
 
+    jog_row = defaults[defaults["activity_code"] == JOGGING_CODE]
+    lead = jog_row.iloc[0] if not jog_row.empty else defaults.iloc[0]
     parts: list = [
-        hero(row["item_name"], kcal, restaurant),
-        heading("Minutes of exercise needed to burn it"),
+        hero(row["item_name"], kcal, restaurant, (lead["minutes_exact"], lead["activity"])),
+        heading("The same meal in other activities"),
         html.Div(
             [result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()],
             className="m2m-cards",
@@ -511,7 +528,7 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     shown = shown.sort_values("minutes", ascending=False)
     height = chart_height(shown["activity"])
     parts.append(chart(bar_figure(shown, "activity", "minutes", "Minutes", height=height), height))
-    parts.append(caption("Gross estimate for a person of the weight chosen on the left."))
+    parts.append(caption("Gross estimate for a person of the weight chosen at the top."))
     return html.Div(parts)
 
 
