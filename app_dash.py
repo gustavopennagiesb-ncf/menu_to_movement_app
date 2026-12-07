@@ -234,7 +234,43 @@ def page() -> html.Div:
                     ),
                 ],
             ),
+            footer(),
         ],
+    )
+
+
+TEAM = ("Gustavo", "Pedri (Sebastian)", "Bruno", "Juan Maya")
+
+
+def footer() -> html.Footer:
+    """Sources, the main assumption and who made it. Static text: no number from the data."""
+    return html.Footer(
+        [
+            html.Div(
+                [
+                    html.Div("Data", className="m2m-foot-title"),
+                    html.P("NYC DOHMH MenuStat, restaurant menus from 2017–2018"),
+                    html.P("2024 Adult Compendium of Physical Activities (MET values)"),
+                ],
+                className="m2m-foot-col",
+            ),
+            html.Div(
+                [
+                    html.Div("Read with care", className="m2m-foot-title"),
+                    html.P("Gross estimate, for adults 19–59. Resting energy is not subtracted."),
+                ],
+                className="m2m-foot-col",
+            ),
+            html.Div(
+                [
+                    html.Div("Made by", className="m2m-foot-title"),
+                    html.P(", ".join(TEAM)),
+                    html.P("IDC 5130 Databases for Data Science · New College of Florida · Fall 2026"),
+                ],
+                className="m2m-foot-col",
+            ),
+        ],
+        className="m2m-footer",
     )
 
 

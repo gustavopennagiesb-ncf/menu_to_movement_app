@@ -11,6 +11,7 @@ chain called `BJ's <b>` or an item with an ampersand in it is shown as it is.
 from __future__ import annotations
 
 import logging
+import math
 import re
 import textwrap
 
@@ -173,14 +174,19 @@ def field(label: str, control, field_id: str | None = None) -> html.Div:
     )
 
 
-def stat_card(label: str, value: str, hint: str | None = None) -> html.Div:
+def stat_card(label: str, value: str, hint: str | None = None, icon: str | None = None,
+              tone: str | None = None) -> html.Div:
+    """A labelled number. `icon` is decoration beside the label; `tone` colours the top border."""
     children = [
-        html.Div(label, className="m2m-card-label"),
+        html.Div(
+            ([html.Span(icon, className="m2m-stat-icon", **{"aria-hidden": "true"}), " "] if icon else []) + [label],
+            className="m2m-card-label",
+        ),
         html.Div(value, className="m2m-card-value"),
     ]
     if hint:
         children.append(html.Div(hint, className="m2m-card-hint"))
-    return html.Div(children, className="m2m-card")
+    return html.Div(children, className="m2m-card" + (f" m2m-stat m2m-tone-{tone}" if tone else ""))
 
 
 def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = None, chips=None) -> html.Div:
@@ -740,6 +746,72 @@ def meal_item_options(conn, restaurant: str):
     return options, pick_default_item(items, restaurant)
 
 
+TRACK_STEP = 30  # minutes between two tick marks on the race track
+
+
+def track_end(longest: float) -> int:
+    """Where the track stops: the longest activity rounded up to the next tick (30 at least)."""
+    return max(TRACK_STEP, math.ceil(max(float(longest), 0.0) / TRACK_STEP) * TRACK_STEP)
+
+
+def race_track(shown: pd.DataFrame, lead_code: str = "") -> html.Div:
+    """One lane per activity, with the activity's icon standing at its minutes on a track marked
+    every 30 minutes. The position is a CSS left offset, so when the weight changes the
+    runners move to their new place (a CSS transition). Same numbers as the cards below."""
+    end = track_end(float(shown["minutes_exact"].max()) if len(shown) else 0.0)
+    scale = html.Div(
+        [html.Span(f"{t}", className="m2m-tick", style={"left": f"{t / end * 100:.2f}%"}) for t in range(0, end + 1, TRACK_STEP)]
+        + [html.Span("min", className="m2m-tick-unit")],
+        className="m2m-track-scale", **{"aria-hidden": "true"},
+    )
+    lanes = []
+    for i, (_, a) in enumerate(shown.iterrows()):
+        minutes = float(a["minutes_exact"])
+        where = f"{min(100.0, minutes / end * 100):.2f}%"
+        icon = activity_icon(a.get("activity_code"), a.get("major_heading"))
+        lead = str(a.get("activity_code")) == str(lead_code)
+        lanes.append(
+            html.Div(
+                [
+                    html.Div(
+                        [html.Span(icon, className="m2m-lane-icon", **{"aria-hidden": "true"}),
+                         html.Span(a["activity"], className="m2m-lane-name")],
+                        className="m2m-lane-label",
+                    ),
+                    html.Div(
+                        [
+                            html.Div(className="m2m-lane-trail", style={"width": where}),
+                            html.Div(
+                                [html.Span(f"{minutes_text(minutes)} min", className="m2m-runner-min"),
+                                 html.Span(icon, className="m2m-runner-icon", **{"aria-hidden": "true"})],
+                                className="m2m-runner", style={"left": where},
+                            ),
+                        ],
+                        className="m2m-lane-track",
+                    ),
+                ],
+                className="m2m-lane" + (" m2m-lane-lead" if lead else ""),
+                style={"animationDelay": f"{i * 80}ms"},
+            )
+        )
+    grid = html.Div(
+        [html.Span(className="m2m-gridline", style={"left": f"{t / end * 100:.2f}%"}) for t in range(0, end + 1, TRACK_STEP)],
+        className="m2m-track-grid", **{"aria-hidden": "true"},
+    )
+    return html.Div(
+        [scale, html.Div([grid, *lanes], className="m2m-lanes")],
+        className="m2m-track", role="group", **{"aria-label": "Race track: minutes of each activity for this meal"},
+    )
+
+
+def empty_state(message: str, icon: str = "\U0001F37D\ufe0f") -> html.Div:
+    """A friendly empty result: a big picture and one short line, instead of a plain alert."""
+    return html.Div(
+        [html.Div(icon, className="m2m-empty-icon", **{"aria-hidden": "true"}), html.P(message, className="m2m-empty-text")],
+        className="m2m-empty", role="status",
+    )
+
+
 def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "", picked=None) -> html.Div:
     items = q.list_items(conn, restaurant)
     if items.empty:
@@ -763,7 +835,7 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
 
     jog_row = defaults[defaults["activity_code"] == JOGGING_CODE]
     lead = jog_row.iloc[0] if not jog_row.empty else defaults.iloc[0]
-    parts: list = [
+    left: list = [
         html.H3("The item you picked", className="m2m-h3"),
         caption("This is a preview of the menu item chosen above. Press Add to my order to count it in your order."),
         hero(
@@ -776,8 +848,9 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     if not jog.empty:
         whole = int(jog.iloc[0]["minutes"])
         unit = "minute" if whole == 1 else "minutes"
-        parts.append(caption(f"Jogging for {whole} {unit} is ", game_equivalent(jog.iloc[0]["minutes"]), "."))
+        left.append(caption(f"Jogging for {whole} {unit} is ", game_equivalent(jog.iloc[0]["minutes"]), "."))
 
+    right: list = []
     shown = defaults
     own_codes: set = set()
     if picked:
@@ -791,7 +864,7 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         found = pd.concat([q.search_activities(conn, t, limit=8) for t in terms], ignore_index=True)
         found = found.drop_duplicates("activity_code")
         if found.empty:
-            parts.append(notice("No activity found. Try another word."))
+            right.append(notice("No activity found. Try another word."))
         else:
             own_codes.update(str(c) for c in found["activity_code"])
             shown = pd.concat([shown, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
@@ -800,18 +873,24 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     shown = shown.sort_values("minutes_exact", ascending=True)
     longest = float(shown["minutes_exact"].max())
     lead_code = str(lead["activity_code"])
-    parts.insert(3, html.H3("The same meal in other activities", className="m2m-h3"))
-    parts.insert(4, html.Div(
-        [
-            activity_card(a, longest, lead=str(a["activity_code"]) == lead_code,
-                          picked=str(a["activity_code"]) in own_codes and str(a["activity_code"]) not in q.DEFAULT_ACTIVITY_CODES)
-            for _, a in shown.iterrows()
-        ],
-        className="m2m-acts",
-    ))
-    parts.append(caption("Gross estimate for a person of the weight chosen at the top. The bar compares each activity with the longest one shown."))
-    parts.append(met_guide(defaults))
-    return html.Div(parts)
+    right += [
+        html.H3("The same meal in other activities", className="m2m-h3"),
+        race_track(shown, lead_code),
+        html.Div(
+            [
+                activity_card(a, longest, lead=str(a["activity_code"]) == lead_code,
+                              picked=str(a["activity_code"]) in own_codes and str(a["activity_code"]) not in q.DEFAULT_ACTIVITY_CODES)
+                for _, a in shown.iterrows()
+            ],
+            className="m2m-acts",
+        ),
+        caption("Gross estimate for a person of the weight chosen at the top. The bar compares each activity with the longest one shown."),
+        met_guide(defaults),
+    ]
+    return html.Div(
+        [html.Div(left, className="m2m-split-left"), html.Div(right, className="m2m-split-right")],
+        className="m2m-split",
+    )
 
 
 # ---- the tray ---------------------------------------------------------------------------
@@ -926,6 +1005,25 @@ def own_food_frame(custom, ids) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=columns)
 
 
+def receipt_lines(frame: pd.DataFrame, counts: dict, kept: list) -> html.Div:
+    """The order as receipt lines: icon, name, how many, and the calories of that line."""
+    lines = []
+    for i in dict.fromkeys(kept):
+        row = frame[frame["menu_item_id"] == i].iloc[0]
+        times = counts[i]
+        name = f"{row['item_name']}" + (f" \u00d7 {times}" if times > 1 else "")
+        lines.append(
+            html.Div(
+                [html.Span(food_icon(row["item_name"]), className="m2m-receipt-icon", **{"aria-hidden": "true"}),
+                 html.Span(name, className="m2m-receipt-name"),
+                 html.Span(className="m2m-receipt-dots", **{"aria-hidden": "true"}),
+                 html.Span(f"{float(row['calories']) * times:,.0f} kcal", className="m2m-receipt-amount")],
+                className="m2m-receipt-line",
+            )
+        )
+    return html.Div(lines, className="m2m-receipt-lines")
+
+
 def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.Div:
     """Your order: totals in minutes and distance, and what is in it. An empty tray, or one
     whose items are no longer in the database, shows nothing, so the tab reads as before.
@@ -968,28 +1066,32 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
         [
             html.Div(
                 [
+                    html.Div("Menu to Movement", className="m2m-receipt-brand"),
                     html.H3("Whole order", className="m2m-overview-title"),
-                    html.Div(
-                        [html.Span(f"{count} item{'s' if count != 1 else ''}", className="m2m-overview-count"),
-                         html.Span(f"{kcal:,.0f} kcal", className="m2m-pill")],
-                        className="m2m-hero-meta",
-                    ),
+                    html.Div(f"{count} item{'s' if count != 1 else ''}", className="m2m-overview-count"),
                 ],
-                className="m2m-hero-text",
+                className="m2m-receipt-head",
+            ),
+            receipt_lines(frame, counts, kept),
+            html.Div(
+                [html.Span("Total", className="m2m-receipt-label"),
+                 html.Span(f"{kcal:,.0f} kcal", className="m2m-receipt-kcal")],
+                className="m2m-receipt-total",
             ),
             html.Div(
                 [
+                    html.Div("Pay it off with", className="m2m-receipt-label"),
                     html.Div(
                         [html.Span(minutes_text(lead["minutes_exact"]), className="m2m-big-number"), html.Span(" min", className="m2m-big-unit")],
                         className="m2m-big-value",
                     ),
                     html.Div(f"of {lead['activity'].lower()} for all of it", className="m2m-big-label"),
                 ],
-                className="m2m-big",
+                className="m2m-receipt-pay",
             ),
             html.Div(chips, className="m2m-chips"),
         ],
-        className="m2m-hero m2m-hero-split m2m-overview",
+        className="m2m-receipt m2m-overview",
     )
     shares = ", ".join(f"{k.replace('_', ' ')} {v:,.0f}" for k, v in DAILY_VALUES.items())
     parts: list = [
@@ -1403,7 +1505,7 @@ def explore_result(conn, term: str, code, minutes: float, restaurant: str, weigh
     if restaurant == "All":
         picks = q.budget_picks_per_chain(conn, ceiling, cat)
         if picks.empty:
-            parts.append(notice("No menu item of this kind fits the budget."))
+            parts.append(empty_state("No menu item of this kind fits the budget. Try more minutes or another kind of food."))
             return html.Div(parts)
         parts.append(heading("One idea from each chain"))
         parts.append(html.Div(
@@ -1416,7 +1518,7 @@ def explore_result(conn, term: str, code, minutes: float, restaurant: str, weigh
 
     items = q.items_within_budget(conn, ceiling, restaurant)
     if items.empty:
-        parts.append(notice("No menu item fits this budget."))
+        parts.append(empty_state("No menu item fits this budget. Try more minutes or a livelier activity."))
         return html.Div(parts)
 
     items = items.copy()
@@ -1444,10 +1546,10 @@ def quality_result(conn) -> html.Div:
 
     cards = html.Div(
         [
-            stat_card("Meals", f"{meals:,}", "Menu items the other tabs can use."),
-            stat_card("Non-meals", f"{non_meals:,}", "Add-ons, substitutions and items under 30 kcal."),
-            stat_card("Rejected rows", f"{int(rejects['rejected_rows'].sum()):,}", "Source rows the ETL refused, each kept with a reason."),
-            stat_card("No calorie value", f"{pct_no_calories:.1f}%", "Item-years where calories is NULL, never read as zero."),
+            stat_card("Meals", f"{meals:,}", "Menu items the other tabs can use.", "\U0001F37D\ufe0f", "food"),
+            stat_card("Non-meals", f"{non_meals:,}", "Add-ons, substitutions and items under 30 kcal.", "\U0001F9C2", "salt"),
+            stat_card("Rejected rows", f"{int(rejects['rejected_rows'].sum()):,}", "Source rows the ETL refused, each kept with a reason.", "\U0001F6AB", "stop"),
+            stat_card("No calorie value", f"{pct_no_calories:.1f}%", "Item-years where calories is NULL, never read as zero.", "\u2753", "ask"),
         ],
         className="m2m-cards",
     )

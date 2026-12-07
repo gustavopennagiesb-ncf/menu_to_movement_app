@@ -902,3 +902,76 @@ def test_the_extra_motion_stops_for_reduced_motion():
     assert "prefers-reduced-motion" in script and "m2m-big-number" in script
     css = (assets / "style.css").read_text()
     assert "m2m-bob" in css and css.count("prefers-reduced-motion") >= 3
+
+
+# ---- round 3: race track, receipt, empty states, stat icons, footer ----------------------------
+
+
+def lanes(tree):
+    return [n for n in walk(tree) if "m2m-lane" in (getattr(n, "className", None) or "").split()]
+
+
+def test_the_track_ends_at_the_next_30_minute_mark():
+    assert views.track_end(0) == 30
+    assert views.track_end(30) == 30
+    assert views.track_end(31) == 60
+    assert views.track_end(132) == 150
+
+
+def test_the_race_track_places_each_runner_at_its_minutes():
+    shown = pd.DataFrame({
+        "activity_code": ["12020", "17160"], "activity": ["Jogging", "Walking"],
+        "minutes_exact": [62.0, 132.0], "met_value": [7.5, 3.5],
+    })
+    track = views.race_track(shown, "12020")
+    found = lanes(track)
+    assert len(found) == 2 and "m2m-lane-lead" in found[0].className
+    runners = [n for n in walk(track) if getattr(n, "className", None) == "m2m-runner"]
+    assert [r.style["left"] for r in runners] == ["41.33%", "88.00%"]  # 62/150 and 132/150
+    assert "62 min" in text_of(track) and "132 min" in text_of(track)
+    ticks = [text_of(n) for n in walk(track) if getattr(n, "className", None) == "m2m-tick"]
+    assert ticks == ["0", "30", "60", "90", "120", "150"]
+
+
+def test_the_meal_tab_has_a_race_track_beside_the_item_and_the_same_numbers():
+    tree = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
+    classes = [getattr(n, "className", None) for n in walk(tree)]
+    assert "m2m-split-left" in classes and "m2m-split-right" in classes and "m2m-track" in classes
+    assert len(lanes(tree)) == 4
+    assert cards(tree)["Jogging"] == "62"  # the cards are unchanged
+
+
+def test_the_order_reads_like_a_receipt():
+    tray = views.tray_result(AppFakeConn(), [1, 1], 70)
+    receipts = [n for n in walk(tray) if "m2m-receipt" in (getattr(n, "className", None) or "").split()]
+    assert receipts
+    lines = [text_of(n) for n in walk(tray) if getattr(n, "className", None) == "m2m-receipt-line"]
+    assert len(lines) == 1 and "× 2" in lines[0] and "1,080 kcal" in lines[0]
+    assert "Total" in text_of(receipts[0]) and "Pay it off with" in text_of(receipts[0])
+
+
+def test_an_empty_result_is_friendly_and_keeps_its_message():
+    empty = views.empty_state("No menu item fits this budget.")
+    assert empty.role == "status" and "No menu item fits this budget." in text_of(empty)
+    icons = [n for n in walk(empty) if getattr(n, "className", None) == "m2m-empty-icon"]
+    assert icons and getattr(icons[0], "aria-hidden") == "true"
+
+
+def test_data_quality_cards_have_an_icon_and_a_tone():
+    tree = views.quality_result(AppFakeConn())
+    tones = [n.className for n in walk(tree) if "m2m-stat " in (getattr(n, "className", None) or "")]
+    assert len(tones) == 4 and any("m2m-tone-stop" in t for t in tones)
+    plain = views.stat_card("Meals", "1")
+    assert plain.className == "m2m-card"  # without a tone the card is as before
+
+
+def test_the_footer_names_the_sources_and_the_team():
+    text = text_of(app_dash.footer())
+    for part in ("MenuStat", "Compendium", "19–59", "Gustavo", "Pedri", "Bruno", "Juan Maya", "IDC 5130"):
+        assert part in text
+
+
+def test_dark_mode_and_reduced_motion_are_in_the_stylesheet():
+    css = (Path(__file__).resolve().parent.parent / "assets" / "style.css").read_text()
+    assert "prefers-color-scheme: dark" in css
+    assert ".m2m-runner, .m2m-lane-trail { transition: none; }" in css
