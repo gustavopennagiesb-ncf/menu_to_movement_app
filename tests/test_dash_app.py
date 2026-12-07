@@ -882,3 +882,23 @@ def test_food_icon_reads_the_name_first_then_the_category():
     assert views.food_icon("Large French Fries") == "\U0001F35F"
     assert views.food_icon("Mystery Plate", "Salads") == "\U0001F957"
     assert views.food_icon("Mystery Plate") == "\U0001F37D️"
+
+
+# ---- extras merged from visual-refresh --------------------------------------------------------
+
+
+def test_short_food_words_must_start_a_word():
+    assert views.food_icon("Ribeye Steak") == "\U0001F969"  # "tea" is inside "steak": not a drink
+    assert views.food_icon("Sweet Tea, Large") == "\U0001F964"
+    assert views.food_icon("10 pc Chicken McNuggets") == "\U0001F357"
+    assert views.food_icon("Caramel Latte, Grande") == "☕"
+    assert views.food_icon("Mocha Frappuccino") == "☕"  # coffee is checked before drinks
+    assert views.food_icon("Baconator") == "\U0001F354"
+
+
+def test_the_extra_motion_stops_for_reduced_motion():
+    assets = Path(__file__).resolve().parent.parent / "assets"
+    script = (assets / "motion.js").read_text()
+    assert "prefers-reduced-motion" in script and "m2m-big-number" in script
+    css = (assets / "style.css").read_text()
+    assert "m2m-bob" in css and css.count("prefers-reduced-motion") >= 3

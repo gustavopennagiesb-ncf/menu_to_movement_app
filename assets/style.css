@@ -437,3 +437,14 @@ html, body {
   .m2m-motif-run, .m2m-food-badge, .m2m-big-value, .m2m-bar-fill,
   .m2m-acts > .m2m-card, .m2m-picks > .m2m-card, .m2m-cards > .m2m-card { animation: none; }
 }
+
+/* ==== Extras merged from visual-refresh ====
+   The food plate bobs gently once it has popped in; each activity card has a stripe in the
+   colour of its intensity. Numbers that count up live in assets/motion.js. */
+@keyframes m2m-bob { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(-5px) rotate(-4deg); } }
+.m2m-food-badge { animation: m2m-pop 600ms var(--ease) both, m2m-bob 4.5s ease-in-out 700ms infinite; }
+.m2m-act::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--line); }
+.m2m-act:has(.m2m-level-light)::before { background: #86EFAC; }
+.m2m-act:has(.m2m-level-moderate)::before { background: #FBBF24; }
+.m2m-act:has(.m2m-level-vigorous)::before { background: #F97316; }
+@media (prefers-reduced-motion: reduce) { .m2m-food-badge { animation: none; } }

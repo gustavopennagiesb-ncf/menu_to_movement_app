@@ -11,6 +11,7 @@ chain called `BJ's <b>` or an item with an ampersand in it is shown as it is.
 from __future__ import annotations
 
 import logging
+import re
 import textwrap
 
 import dash_bootstrap_components as dbc
@@ -90,7 +91,7 @@ GROUP_ICONS = {
 # Food icons, picked from the item's name first (the menu category is often too broad, a
 # "Sandwiches" item can be a wrap or a burger) and from its category when the name says nothing.
 FOOD_WORDS = (
-    (("burger", "whopper", "big mac", "quarter pounder", "slider", "krystal"), "\U0001F354"),
+    (("burger", "whopper", "big mac", "quarter pounder", "slider", "krystal", "baconator"), "\U0001F354"),
     (("pizza", "calzone", "stromboli"), "\U0001F355"),
     (("taco", "burrito", "quesadilla", "nacho", "chalupa"), "\U0001F32E"),
     (("salad", "bowl"), "\U0001F957"),
@@ -101,10 +102,10 @@ FOOD_WORDS = (
     (("cookie", "brownie"), "\U0001F36A"),
     (("donut", "doughnut"), "\U0001F369"),
     (("cake", "pie", "cheesecake"), "\U0001F370"),
-    (("coffee", "latte", "cappuccino", "mocha", "espresso", "americano", "macchiato"), "\u2615"),
-    (("soda", "coke", "cola", "sprite", "lemonade", "tea", "slurpee", "juice", "smoothie", "drink"), "\U0001F964"),
+    (("coffee", "latte", "cappuccino", "mocha", "espresso", "americano", "macchiato", "cold brew"), "\u2615"),
+    (("soda", "coke", "cola", "sprite", "lemonade", "tea", "slurpee", "juice", "smoothie", "drink", "frappuccino", "frappe", "refresher", "chai", "matcha"), "\U0001F964"),
     (("pancake", "waffle", "french toast"), "\U0001F95E"),
-    (("egg", "omelet", "breakfast", "biscuit", "muffin", "bagel", "croissant"), "\U0001F373"),
+    (("egg", "omelet", "breakfast", "biscuit", "muffin", "bagel", "croissant", "mcmuffin", "scone", "danish"), "\U0001F373"),
     (("sandwich", "sub", "wrap", "melt", "panini", "hoagie"), "\U0001F96A"),
     (("soup", "chili", "chowder"), "\U0001F372"),
     (("pasta", "spaghetti", "fettuccine", "alfredo", "mac & cheese", "lasagna", "noodle"), "\U0001F35D"),
@@ -120,11 +121,22 @@ CATEGORY_ICONS = {
 }
 
 
+SHORT_WORD = 4  # a word this short must start a word in the name: "tea" is not in "steak"
+
+
+def _food_word(word: str) -> re.Pattern:
+    escaped = re.escape(word)
+    return re.compile(rf"\b{escaped}" if len(word) <= SHORT_WORD else escaped)
+
+
+FOOD_PATTERNS = tuple((tuple(_food_word(w) for w in words), icon) for words, icon in FOOD_WORDS)
+
+
 def food_icon(item_name: str, category: str | None = None) -> str:
     """An emoji for a menu item; decoration only, never read by a formula."""
     name = (item_name or "").lower()
-    for words, icon in FOOD_WORDS:
-        if any(w in name for w in words):
+    for patterns, icon in FOOD_PATTERNS:
+        if any(p.search(name) for p in patterns):
             return icon
     return CATEGORY_ICONS.get(category or "", "\U0001F37D\ufe0f")
 
