@@ -284,22 +284,52 @@ html, body {
 .m2m-overview-count { color: var(--on-dark-muted); font-size: 0.95rem; font-weight: 500; }
 .m2m-overview .m2m-big-number { font-size: clamp(3.6rem, 8vw, 6rem); }
 
-.m2m-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
-.m2m-meal { background: var(--surface); box-shadow: 0 0 0 1px var(--ring), var(--shadow-soft); border-radius: var(--radius); padding: 18px 18px 8px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
-.m2m-meal-head { display: flex; flex-direction: column; gap: 10px; }
 .m2m-meal-name { font-size: 1.05rem; font-weight: 600; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
 .m2m-meal-place { color: var(--muted); font-size: 0.875rem; }
-.m2m-meal-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .m2m-meal-share { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-.m2m-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.m2m-mini { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
-.m2m-minis-quiet .m2m-mini { background: rgba(28, 25, 23, 0.04); }
-.m2m-mini-label { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
-.m2m-mini-number { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
-.m2m-minis:not(.m2m-minis-quiet) .m2m-mini-number { color: var(--accent); }
-.m2m-minis-quiet .m2m-mini-number { font-size: 1rem; font-weight: 600; }
-.m2m-mini-unit { font-size: 0.85rem; color: var(--muted); }
 .m2m-meal .m2m-remove { align-self: flex-start; min-height: 44px; }
-.m2m-minis-quiet { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.m2m-minis-quiet .m2m-mini { padding: 8px 10px; }
-.m2m-minis-quiet .m2m-mini-number { font-size: 0.95rem; overflow-wrap: anywhere; }
+
+/* ---- compact Meal tab: controls in one bar, tools folded, results in panels ---- */
+
+.m2m-buildbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 14px 18px; align-items: end; margin-bottom: 14px; }
+@media (max-width: 860px) { .m2m-buildbar { grid-template-columns: minmax(0, 1fr); } }
+.m2m-actions-bar { margin: 0; flex-wrap: nowrap; }
+.m2m-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; margin-bottom: 8px; }
+.m2m-tools .m2m-details { margin: 0; }
+.m2m-tools .m2m-details[open] { grid-column: 1 / -1; }
+@media (max-width: 760px) { .m2m-tools { grid-template-columns: minmax(0, 1fr); } }
+
+/* the activity chips live inside the dark overview and hero */
+.m2m-chips { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 10px; margin-top: 4px; }
+.m2m-hero .m2m-card { background: rgba(253, 251, 247, 0.08); box-shadow: 0 0 0 1px rgba(253, 251, 247, 0.16); padding: 10px 14px; gap: 0; }
+.m2m-hero .m2m-card:hover { transform: none; }
+.m2m-hero .m2m-card-label { color: var(--on-dark-muted); font-size: 0.8rem; }
+.m2m-hero .m2m-card-value { font-size: 1.5rem; margin-top: 2px; color: var(--on-dark); }
+.m2m-hero .m2m-result .m2m-card-number { color: var(--on-dark-accent); }
+.m2m-hero .m2m-card-unit { color: var(--on-dark-muted); font-size: 0.85rem; }
+
+/* nutrients: one small card each */
+.m2m-nutrients { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.m2m-nutrient { padding: 12px 14px; gap: 2px; }
+.m2m-nutrient-total { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.m2m-bar { height: 6px; border-radius: 999px; background: rgba(28, 25, 23, 0.08); margin: 6px 0 4px; overflow: hidden; }
+.m2m-bar-fill { height: 100%; border-radius: 999px; background: var(--accent); }
+.m2m-nutrient .m2m-card-hint { margin-top: 0; font-size: 0.8rem; }
+.m2m-not-counted:empty { display: none; }
+.m2m-details-quiet { margin: 6px 0 0; }
+.m2m-summary-small { cursor: pointer; color: var(--muted); font-size: 0.85rem; min-height: 32px; display: flex; align-items: center; }
+.m2m-details-quiet .m2m-caption { margin-top: 2px; }
+
+/* one panel per meal, three to a row */
+.m2m-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: stretch; }
+.m2m-meal { background: var(--surface); box-shadow: 0 0 0 1px var(--ring), var(--shadow-soft); border-radius: var(--radius); padding: 16px 16px 6px; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.m2m-meal-head { display: flex; flex-direction: column; gap: 4px; }
+.m2m-meal-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 4px; }
+.m2m-meal-big { font-family: var(--font-display); font-size: 2.6rem; line-height: 1; color: var(--accent); font-variant-numeric: tabular-nums; }
+.m2m-meal-bigunit { color: var(--muted); font-size: 0.9rem; }
+.m2m-meal-line { color: var(--muted); font-size: 0.82rem; line-height: 1.45; }
+.m2m-meal-nutrients { border-top: 1px solid var(--line); padding-top: 8px; }
+.m2m-meal .m2m-remove { margin-top: auto; }
+.m2m-tray .m2m-h4 { margin-top: 20px; }
+.m2m-summary-small { min-height: 44px; }
+.dash-stepper-decrement, .dash-stepper-increment { min-height: 44px; min-width: 44px; }

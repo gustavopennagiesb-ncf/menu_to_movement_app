@@ -111,7 +111,7 @@ def stat_card(label: str, value: str, hint: str | None = None) -> html.Div:
     return html.Div(children, className="m2m-card")
 
 
-def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = None) -> html.Div:
+def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = None, chips=None) -> html.Div:
     """The item is the heading; where it comes from and its calories sit under it. `headline`
     is (minutes, activity): the one number the reader came for, set large on the right."""
     children = [
@@ -137,10 +137,10 @@ def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = 
         ],
         className="m2m-big",
     )
-    return html.Div(
-        [html.Div(children, className="m2m-hero-text"), big],
-        className="m2m-hero m2m-hero-split",
-    )
+    parts = [html.Div(children, className="m2m-hero-text"), big]
+    if chips:
+        parts.append(html.Div(chips, className="m2m-chips"))
+    return html.Div(parts, className="m2m-hero m2m-hero-split")
 
 
 def result_card(minutes: float, activity: str) -> html.Div:
@@ -466,12 +466,7 @@ def meal_controls(conn) -> html.Div:
                 [
                     field(
                         "Restaurant",
-                        dcc.Dropdown(
-                            id="meal-restaurant",
-                            options=restaurants,
-                            value=start,
-                            clearable=False,
-                        ),
+                        dcc.Dropdown(id="meal-restaurant", options=restaurants, value=start, clearable=False),
                         "meal-restaurant",
                     ),
                     field(
@@ -479,35 +474,30 @@ def meal_controls(conn) -> html.Div:
                         dcc.Dropdown(id="meal-item", options=[], value=None, clearable=False),
                         "meal-item",
                     ),
-                ],
-                className="m2m-row-2",
-            ),
-            html.Div(
-                [
-                    dbc.Button(
-                        ["Add to my order", html.Span(className="m2m-btn-icon", **{"aria-hidden": "true"})],
-                        id="add-to-tray",
-                        color="primary",
-                        className="m2m-btn",
-                    ),
-                    # always present: Dash will not run a callback whose Input is missing
-                    dbc.Button("Clear order", id="clear-tray", color="link", className="m2m-remove"),
-                    html.Span(
-                        "Build a whole order: add several items and see the total.",
-                        className="m2m-caption m2m-inline",
+                    html.Div(
+                        [
+                            dbc.Button(
+                                ["Add to my order", html.Span(className="m2m-btn-icon", **{"aria-hidden": "true"})],
+                                id="add-to-tray",
+                                color="primary",
+                                className="m2m-btn",
+                            ),
+                            # always present: Dash will not run a callback whose Input is missing
+                            dbc.Button("Clear order", id="clear-tray", color="link", className="m2m-remove"),
+                        ],
+                        className="m2m-actions m2m-actions-bar",
                     ),
                 ],
-                className="m2m-actions",
+                className="m2m-buildbar",
             ),
-            own_food_form(conn),
-            dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
+            html.Div([own_food_form(conn), activity_group_controls(conn)], className="m2m-tools"),
             dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
-            activity_group_controls(conn),
+            dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
         ]
     )
 
 
-def activity_group_controls(conn) -> html.Div:
+def activity_group_controls(conn) -> html.Details:
     """Pick a Compendium group, then an activity in it: housework, dancing, bicycling and the
     rest of the 1,111 activities, not only the four we start with."""
     groups = q.list_activity_groups(conn)
@@ -515,25 +505,29 @@ def activity_group_controls(conn) -> html.Div:
         {"label": f"{row['major_heading']} ({int(row['activities'])})", "value": row["major_heading"]}
         for _, row in groups.iterrows()
     ]
-    return html.Div(
+    return html.Details(
         [
-            html.H3("Burn it with something you already do", className="m2m-h3"),
+            html.Summary("Burn it with something you already do", className="m2m-summary"),
             html.Div(
-                [
-                    field("Activity group", dcc.Dropdown(id="meal-group", options=options, value=None,
-                                                         placeholder="Choose a group", clearable=True), "meal-group"),
-                    field("Activity", dcc.Dropdown(id="meal-activity", options=[], value=None,
-                                                   placeholder="Choose an activity", clearable=True), "meal-activity"),
-                    field(
-                        "Or search by word",
-                        dcc.Input(id="meal-extra", type="text", value="", debounce=True,
-                                  placeholder="cycling, swimming", className="m2m-input"),
-                        "meal-extra",
-                    ),
-                ],
-                className="m2m-row-3",
+                html.Div(
+                    [
+                        field("Activity group", dcc.Dropdown(id="meal-group", options=options, value=None,
+                                                             placeholder="Choose a group", clearable=True), "meal-group"),
+                        field("Activity", dcc.Dropdown(id="meal-activity", options=[], value=None,
+                                                       placeholder="Choose an activity", clearable=True), "meal-activity"),
+                        field(
+                            "Or search by word",
+                            dcc.Input(id="meal-extra", type="text", value="", debounce=True,
+                                      placeholder="cycling, swimming", className="m2m-input"),
+                            "meal-extra",
+                        ),
+                    ],
+                    className="m2m-row-3",
+                ),
+                className="m2m-details-body",
             ),
-        ]
+        ],
+        className="m2m-details",
     )
 
 
@@ -582,11 +576,9 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     jog_row = defaults[defaults["activity_code"] == JOGGING_CODE]
     lead = jog_row.iloc[0] if not jog_row.empty else defaults.iloc[0]
     parts: list = [
-        hero(row["item_name"], kcal, restaurant, (lead["minutes_exact"], lead["activity"])),
-        heading("The same meal in other activities"),
-        html.Div(
-            [result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()],
-            className="m2m-cards",
+        hero(
+            row["item_name"], kcal, restaurant, (lead["minutes_exact"], lead["activity"]),
+            chips=[result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()],
         ),
     ]
 
@@ -631,58 +623,43 @@ NUTRIENT_LABELS = {
 }
 
 
-def nutrient_table(nutrients: pd.DataFrame) -> html.Div:
-    head = html.Thead(
-        html.Tr(
-            [
-                html.Th("Nutrient"),
-                html.Th("In your order", className="m2m-num"),
-                html.Th("Share of daily value", className="m2m-num"),
-                html.Th("Not counted", className="m2m-num"),
-            ]
-        )
-    )
-    body = []
+def nutrient_cards(nutrients: pd.DataFrame) -> html.Div:
+    """One small card per nutrient: the total, its share of a daily value as a thin bar, and how
+    many items could not be counted (a blank value is never a zero)."""
+    cells = []
     for _, row in nutrients.iterrows():
         label, unit = NUTRIENT_LABELS[row["nutrient"]]
-        share = "n/a" if pd.isna(row["pct_daily"]) else f"{row['pct_daily']:,.0f}%"
-        body.append(
-            html.Tr(
+        has_share = not pd.isna(row["pct_daily"])
+        share = f"{row['pct_daily']:,.0f}% of daily value" if has_share else "n/a (no daily value)"
+        width = min(100.0, float(row["pct_daily"])) if has_share else 0.0
+        cells.append(
+            html.Div(
                 [
-                    html.Td(label),
-                    html.Td(f"{row['total']:,.0f} {unit}", className="m2m-num"),
-                    html.Td(share, className="m2m-num"),
-                    html.Td(f"{int(row['left_out'])} of {int(row['items'])}" if row["left_out"] else "0",
-                            className="m2m-num"),
-                ]
+                    html.Div(label, className="m2m-card-label"),
+                    html.Div(f"{row['total']:,.0f} {unit}", className="m2m-nutrient-total"),
+                    html.Div(html.Div(style={"width": f"{width:.0f}%"}, className="m2m-bar-fill"),
+                             className="m2m-bar", **{"aria-hidden": "true"}),
+                    html.Div(share, className="m2m-card-hint"),
+                    html.Div(f"{int(row['left_out'])} of {int(row['items'])} not counted" if row["left_out"] else "",
+                             className="m2m-card-hint m2m-not-counted"),
+                ],
+                className="m2m-card m2m-nutrient",
             )
         )
-    return html.Div(html.Table([head, html.Tbody(body)], className="m2m-table"), className="m2m-table-wrap")
+    return html.Div(cells, className="m2m-nutrients")
 
 
-def mini_stat(label: str, value: str, unit: str = "") -> html.Div:
-    """A small figure inside a meal panel. Not a `m2m-result` card: those are the order's totals."""
-    return html.Div(
-        [
-            html.Div(label, className="m2m-mini-label"),
-            html.Div([html.Span(value, className="m2m-mini-number"), html.Span(f" {unit}" if unit else "", className="m2m-mini-unit")]),
-        ],
-        className="m2m-mini",
-    )
-
-
-def meal_nutrients(row, times: int) -> list:
-    """What one meal panel says about each nutrient, for all the copies of it in the order. A blank
-    value, and a protein value that is impossible for its calories, read "n/a", never zero."""
-    out = []
+def nutrient_line(row, times: int) -> str:
+    """One line of what a meal holds. A blank value, and a protein value that is impossible for
+    its calories, read "n/a", never zero."""
+    bits = []
     for name, (label, unit) in NUTRIENT_LABELS.items():
         value = pd.to_numeric(pd.Series([row[name]]), errors="coerce").iloc[0]
         if pd.isna(value) or (name == "protein" and value * 4 > float(row["calories"])):
-            shown = "n/a"
+            bits.append(f"{label} n/a")
         else:
-            shown = f"{float(value) * times:,.0f} {unit}"
-        out.append(mini_stat(label, shown))
-    return out
+            bits.append(f"{label} {float(value) * times:,.0f} {unit}")
+    return " \u00b7 ".join(bits)
 
 
 def meal_panel(row, times: int, order_kcal: float, defaults: pd.DataFrame, weight_kg: float) -> html.Div:
@@ -691,15 +668,16 @@ def meal_panel(row, times: int, order_kcal: float, defaults: pd.DataFrame, weigh
     kcal = float(row["calories"]) * times
     share = kcal / order_kcal * 100 if order_kcal else 0
     minutes = _with_minutes(defaults, kcal, weight_kg)
+    lead_rows = minutes[minutes["activity_code"] == JOGGING_CODE]
+    lead = lead_rows.iloc[0] if not lead_rows.empty else minutes.iloc[0]
+    others = [f"{a['activity']} {minutes_text(a['minutes_exact'])}" for _, a in minutes.iterrows() if a["activity_code"] != lead["activity_code"]]
     name = f"{row['item_name']}" + (f" \u00d7 {times}" if times > 1 else "")
     return html.Div(
         [
             html.Div(
                 [
-                    html.Div(
-                        [html.H4(name, className="m2m-meal-name"), html.Div(row["restaurant_name"], className="m2m-meal-place")],
-                        className="m2m-meal-title",
-                    ),
+                    html.H4(name, className="m2m-meal-name"),
+                    html.Div(row["restaurant_name"], className="m2m-meal-place"),
                     html.Div(
                         [html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"), html.Span(f"{share:,.0f}% of the order", className="m2m-meal-share")],
                         className="m2m-meal-badges",
@@ -708,10 +686,13 @@ def meal_panel(row, times: int, order_kcal: float, defaults: pd.DataFrame, weigh
                 className="m2m-meal-head",
             ),
             html.Div(
-                [mini_stat(a["activity"], minutes_text(a["minutes_exact"]), "min") for _, a in minutes.iterrows()],
-                className="m2m-minis",
+                [
+                    html.Span(minutes_text(lead["minutes_exact"]), className="m2m-meal-big"),
+                    html.Span(f" min of {lead['activity'].lower()}", className="m2m-meal-bigunit"),
+                ],
             ),
-            html.Div(meal_nutrients(row, times), className="m2m-minis m2m-minis-quiet"),
+            html.Div(" \u00b7 ".join(others) + " min", className="m2m-meal-line"),
+            html.Div(nutrient_line(row, times), className="m2m-meal-line m2m-meal-nutrients"),
             dbc.Button("Remove one", id={"type": "tray-remove", "index": item_id}, color="link", size="sm", className="m2m-remove"),
         ],
         className="m2m-meal",
@@ -775,6 +756,11 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
     lead_row = defaults[defaults["activity_code"] == JOGGING_CODE]
     lead = lead_row.iloc[0] if not lead_row.empty else defaults.iloc[0]
     count = len(kept)
+    chips = list(cards)
+    walking = defaults[defaults["activity_code"] == WALKING_CODE]
+    if not walking.empty:
+        km = walk_km(float(walking.iloc[0]["minutes_exact"]))
+        chips.append(stat_card("Walking distance", f"{km:,.1f} km" if km >= 0.1 else "<0.1 km"))
     overview = html.Div(
         [
             html.Div(
@@ -798,45 +784,38 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
                 ],
                 className="m2m-big",
             ),
+            html.Div(chips, className="m2m-chips"),
         ],
         className="m2m-hero m2m-hero-split m2m-overview",
     )
+    shares = ", ".join(f"{k.replace('_', ' ')} {v:,.0f}" for k, v in DAILY_VALUES.items())
     parts: list = [
         html.H3("Your order", className="m2m-h3"),
         overview,
-        html.Div(cards, className="m2m-cards"),
-    ]
-    walking = defaults[defaults["activity_code"] == WALKING_CODE]
-    if not walking.empty:
-        km = walk_km(float(walking.iloc[0]["minutes_exact"]))
-        parts.append(
-            html.Div(
-                stat_card(
-                    "Walking distance",
-                    f"{km:,.1f} km" if km >= 0.1 else "<0.1 km",
-                    f"At {WALK_KMH:g} km/h, our assumption. The minutes come from the Compendium's "
-                    f"walking activity, which has no pace, so the two are independent.",
+        caption(f"Walking distance assumes {WALK_KMH:g} km/h (our assumption); the walking minutes come from the Compendium, which has no pace, so the two are independent."),
+        html.H4("What is in the whole order", className="m2m-h4"),
+        nutrient_cards(tray_nutrients(rows)),
+        html.Details(
+            [
+                html.Summary("How these are counted", className="m2m-summary-small"),
+                caption(
+                    "Shares use adult daily values (FDA): ", shares, " (mg for sodium, g for the rest). ",
+                    "Sugar has no share because our column is total sugar, not added sugar. ",
+                    "An item with a missing value, or a protein value that is impossible for its calories, ",
+                    "is not counted for that nutrient; the card says how many.",
                 ),
-                className="m2m-cards m2m-cards-one",
-            )
-        )
-    parts.append(html.H4("What is in the whole order", className="m2m-h4"))
-    parts.append(nutrient_table(tray_nutrients(rows)))
-    shares = ", ".join(f"{k.replace('_', ' ')} {v:,.0f}" for k, v in DAILY_VALUES.items())
-    parts.append(
-        caption(
-            "Shares use adult daily values (FDA): ", shares, " (mg for sodium, g for the rest). ",
-            "Sugar has no share because our column is total sugar, not added sugar. ",
-            "An item with a missing value, or a protein value that is impossible for its calories, ",
-            "is not counted for that nutrient; the last column says how many.",
-        )
-    )
-    parts.append(html.H3("Meal by meal", className="m2m-h3"))
-    panels = [
-        meal_panel(frame[frame["menu_item_id"] == i].iloc[0], counts[i], kcal, default_rows, weight_kg)
-        for i in dict.fromkeys(kept)
+            ],
+            className="m2m-details-quiet",
+        ),
+        html.H3("Meal by meal", className="m2m-h3"),
+        html.Div(
+            [
+                meal_panel(frame[frame["menu_item_id"] == i].iloc[0], counts[i], kcal, default_rows, weight_kg)
+                for i in dict.fromkeys(kept)
+            ],
+            className="m2m-meals",
+        ),
     ]
-    parts.append(html.Div(panels, className="m2m-meals"))
     return html.Div(parts, className="m2m-tray")
 
 
