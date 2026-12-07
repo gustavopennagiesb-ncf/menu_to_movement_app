@@ -601,3 +601,26 @@ html, body {
   .dash-table-container .dash-spreadsheet-container td, .dash-table-container .dash-spreadsheet-container th {
     background-color: var(--surface) !important; color: var(--ink) !important; border-color: var(--line) !important; }
 }
+
+/* ==== Cleanup pass: one look for every tab ==== */
+:root { --gap: 14px; --radius-pill: 999px; }
+.m2m-h3 { display: flex; align-items: center; gap: 10px; }
+.m2m-h3-icon { font-size: 1.2rem; line-height: 1; }
+.m2m-tone-move { border-top-color: #4ADE80; }
+.m2m-cards, .m2m-acts, .m2m-picks, .m2m-meals, .m2m-nutrients { gap: var(--gap); }
+.m2m-card, .m2m-meal, .m2m-track, .m2m-tray, .m2m-empty { border-radius: var(--radius); }
+.m2m-tag, .m2m-pill, .m2m-chip { border-radius: var(--radius-pill); }
+
+/* long names wrap instead of running out of their box */
+.m2m-hero-title, .m2m-pick-name, .m2m-meal-name, .m2m-receipt-name, .m2m-card-label, .m2m-lane-name { overflow-wrap: anywhere; }
+.m2m-hero-title { hyphens: auto; }
+.m2m-lane-name { overflow-wrap: break-word; }
+.m2m-table td { overflow-wrap: anywhere; }
+
+@media (prefers-color-scheme: dark) {
+  /* the down bars in What changed and table text keep AA contrast on the dark page */
+  .m2m-caption, .m2m-card-hint, .m2m-act-hours { color: var(--muted); }
+}
+@media (prefers-color-scheme: dark) {
+  .dash-slider-track { background: rgba(245, 240, 235, 0.18); }  /* the slider's own rail is a dark blue, invisible here */
+}

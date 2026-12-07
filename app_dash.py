@@ -41,6 +41,11 @@ app = Dash(
 )
 server = app.server  # what gunicorn serves
 
+# The tab icon: a small burger drawn in SVG (assets/favicon.svg), in place of Dash's default.
+app.index_string = app.index_string.replace(
+    "{%favicon%}", '<link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">'
+)
+
 
 MAX_TRAY = 30  # a whole order, not a catalogue: keeps one query and one page small
 
@@ -239,7 +244,7 @@ def page() -> html.Div:
     )
 
 
-TEAM = ("Gustavo", "Pedri (Sebastian)", "Bruno", "Juan Maya")
+TEAM = ("Gustavo Penna", "Bruno Valdez", "Sebastian Pedraza", "Juan Maya")
 
 
 def footer() -> html.Footer:
@@ -263,8 +268,8 @@ def footer() -> html.Footer:
             ),
             html.Div(
                 [
-                    html.Div("Made by", className="m2m-foot-title"),
-                    html.P(", ".join(TEAM)),
+                    html.Div("Team", className="m2m-foot-title"),
+                    html.P("Prepared by " + ", ".join(TEAM)),
                     html.P("IDC 5130 Databases for Data Science · New College of Florida · Fall 2026"),
                 ],
                 className="m2m-foot-col",

@@ -916,6 +916,8 @@ def test_the_track_ends_at_the_next_30_minute_mark():
     assert views.track_end(30) == 30
     assert views.track_end(31) == 60
     assert views.track_end(132) == 150
+    assert views.track_end(231) == 240 and views.track_step(231) == 60  # hourly ticks on a long track
+    assert views.track_end(151) == 180
 
 
 def test_the_race_track_places_each_runner_at_its_minutes():
@@ -968,11 +970,38 @@ def test_data_quality_cards_have_an_icon_and_a_tone():
 
 def test_the_footer_names_the_sources_and_the_team():
     text = text_of(app_dash.footer())
-    for part in ("MenuStat", "Compendium", "19–59", "Gustavo", "Pedri", "Bruno", "Juan Maya", "IDC 5130"):
+    for part in ("MenuStat", "Compendium", "19–59", "IDC 5130"):
         assert part in text
+    assert "Prepared by Gustavo Penna, Bruno Valdez, Sebastian Pedraza, Juan Maya" in text
 
 
 def test_dark_mode_and_reduced_motion_are_in_the_stylesheet():
     css = (Path(__file__).resolve().parent.parent / "assets" / "style.css").read_text()
     assert "prefers-color-scheme: dark" in css
     assert ".m2m-runner, .m2m-lane-trail { transition: none; }" in css
+
+
+# ---- cleanup pass ---------------------------------------------------------------------------
+
+
+def test_a_heading_can_carry_a_decorative_icon():
+    plain = views.heading("Rejected rows by reason")
+    assert plain.children == "Rejected rows by reason"
+    fancy = views.heading("Rejected rows by reason", "\U0001F6AB")
+    assert text_of(fancy).endswith("Rejected rows by reason")
+    assert getattr(fancy.children[0], "aria-hidden") == "true"
+
+
+def test_the_picked_chain_is_orange_so_it_shows_in_light_and_dark_mode():
+    assert views.HIGHLIGHT == views.ACCENT
+
+
+def test_the_page_uses_the_burger_favicon_and_its_title():
+    assert "favicon.svg" in app_dash.app.index_string and "{%favicon%}" not in app_dash.app.index_string
+    assert (Path(__file__).resolve().parent.parent / "assets" / "favicon.svg").exists()
+    assert app_dash.app.title == "Menu to Movement"
+
+
+def test_explore_uses_neutral_wording():
+    text = text_of(views.explore_result(AppFakeConn(), "jogging", "12020", 30, "All", 70))
+    assert "burn" not in text.lower()
