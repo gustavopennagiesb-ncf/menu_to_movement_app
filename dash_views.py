@@ -210,7 +210,7 @@ def bar_figure(
         margin=dict(l=0, r=56, t=4, b=14),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, system-ui, sans-serif", color=INK, size=12),
+        font=dict(family="Geist, system-ui, sans-serif", color=INK, size=12),
         bargap=0.35,
         xaxis=dict(
             title=dict(text=axis_title, font=dict(color=MUTED)),
@@ -280,9 +280,9 @@ def sortable_table(frame: pd.DataFrame, numeric: set[str], page_size: int = 12) 
         sort_action="native",
         page_size=page_size,
         style_as_list_view=True,
-        style_header={"fontWeight": "600", "backgroundColor": "#FAF6F3", "color": INK, "border": "none",
+        style_header={"fontWeight": "600", "backgroundColor": "#FDFBF7", "color": INK, "border": "none",
                       "borderBottom": f"1px solid {LINE}"},
-        style_cell={"fontFamily": "Inter, system-ui, sans-serif", "fontSize": "14px", "padding": "8px 10px",
+        style_cell={"fontFamily": "Geist, system-ui, sans-serif", "fontSize": "14px", "padding": "8px 10px",
                     "border": "none", "borderBottom": f"1px solid {LINE}", "textAlign": "left",
                     "maxWidth": "320px", "overflow": "hidden", "textOverflow": "ellipsis"},
         style_cell_conditional=[{"if": {"column_id": c}, "textAlign": "right"} for c in numeric],
@@ -383,7 +383,12 @@ def meal_controls(conn) -> html.Div:
             ),
             html.Div(
                 [
-                    dbc.Button("Add to my order", id="add-to-tray", color="primary", className="m2m-btn"),
+                    dbc.Button(
+                        ["Add to my order", html.Span(className="m2m-btn-icon", **{"aria-hidden": "true"})],
+                        id="add-to-tray",
+                        color="primary",
+                        className="m2m-btn",
+                    ),
                     # always present: Dash will not run a callback whose Input is missing
                     dbc.Button("Clear order", id="clear-tray", color="link", className="m2m-remove"),
                     html.Span(
@@ -668,7 +673,7 @@ def change_figure(frame: pd.DataFrame, category: str, value: str, axis_title: st
         margin=dict(l=0, r=56, t=4, b=14),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter, system-ui, sans-serif", color=INK, size=12),
+        font=dict(family="Geist, system-ui, sans-serif", color=INK, size=12),
         bargap=0.35,
         xaxis=dict(
             title=dict(text=axis_title, font=dict(color=MUTED)),

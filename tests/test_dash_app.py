@@ -633,7 +633,7 @@ def test_the_secondary_text_colour_is_dark_enough_on_the_page_and_the_hero():
         la, lb = sorted((luminance(a), luminance(b)), reverse=True)
         return (la + 0.05) / (lb + 0.05)
 
-    for background in ("#FAF6F3", "#FFFFFF", "#FFF1E8"):
+    for background in ("#FDFBF7", "#FFFFFF", "#FFF1E8"):
         assert ratio(views.MUTED, background) >= 4.5
     css = (Path(__file__).resolve().parent.parent / "assets" / "style.css").read_text()
     assert f"--muted: {views.MUTED}" in css  # the chart colour and the page colour are one value

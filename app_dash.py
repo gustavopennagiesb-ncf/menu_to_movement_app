@@ -20,7 +20,10 @@ from dash_data import get_conn
 
 log = logging.getLogger(__name__)
 
-FONT = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+FONT = (
+    "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700"
+    "&family=Instrument+Serif&display=swap"
+)
 
 app = Dash(
     __name__,
@@ -95,8 +98,10 @@ def page() -> html.Div:
                 className="m2m-layout",
                 children=[
                     html.Aside(
-                        className="m2m-panel m2m-side",
-                        children=[
+                        className="m2m-bezel m2m-side",
+                        children=html.Div(
+                            className="m2m-core",
+                            children=[
                             html.H2("Your body", className="m2m-h2"),
                             html.Label("Weight", htmlFor="weight", className="m2m-field-label"),
                             html.Div(id="weight-readout", className="m2m-readout"),
@@ -110,18 +115,22 @@ def page() -> html.Div:
                                 updatemode="mouseup",
                             ),
                             html.P("Every tab uses this weight.", className="m2m-caption"),
-                        ],
+                            ],
+                        ),
                     ),
                     html.Main(
-                        className="m2m-panel m2m-main",
-                        children=[
-                            dbc.Tabs(
-                                id="tabs",
-                                active_tab="meal",
-                                children=[dbc.Tab(label=label, tab_id=tab_id) for tab_id, label in views.TABS],
-                            ),
-                            html.Div(id="tab-body", className="m2m-body"),
-                        ],
+                        className="m2m-bezel m2m-main",
+                        children=html.Div(
+                            className="m2m-core",
+                            children=[
+                                dbc.Tabs(
+                                    id="tabs",
+                                    active_tab="meal",
+                                    children=[dbc.Tab(label=label, tab_id=tab_id) for tab_id, label in views.TABS],
+                                ),
+                                html.Div(id="tab-body", className="m2m-body"),
+                            ],
+                        ),
                     ),
                 ],
             ),

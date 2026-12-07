@@ -7,8 +7,12 @@
   --accent-soft: #FFF1E8;
   --ink: #1C1917;
   --muted: #6B645F;
-  --line: #E8E0DA;
-  --page: #FAF6F3;
+  --line: rgba(28, 25, 23, 0.10);
+  --ring: rgba(28, 25, 23, 0.07);
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --shadow-soft: 0 1px 1px rgba(28, 25, 23, 0.03), 0 16px 32px -18px rgba(28, 25, 23, 0.16);
+  --font-display: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --page: #FDFBF7;
   --surface: #FFFFFF;
   --radius: 14px;
   --radius-sm: 10px;
@@ -31,7 +35,7 @@ html:root {
 html, body {
   background: var(--page);
   color: var(--ink);
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 15px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
@@ -45,25 +49,26 @@ html, body {
   display: flex; flex-wrap: wrap; align-items: flex-end;
   justify-content: space-between; gap: 12px 24px; margin-bottom: 24px;
 }
-.m2m-title { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
+.m2m-title { font-family: var(--font-display); font-size: 3rem; font-weight: 400; letter-spacing: -0.01em; line-height: 1.05; margin: 0; text-wrap: balance; }
 .m2m-sub { color: var(--muted); margin: 4px 0 0; }
 .m2m-formula {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem;
-  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--ring); border-radius: 999px;
   padding: 8px 14px; color: var(--ink);
 }
 
 .m2m-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (max-width: 860px) { .m2m-layout { grid-template-columns: 1fr; } }
 
-.m2m-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+.m2m-bezel { background: rgba(28, 25, 23, 0.035); box-shadow: 0 0 0 1px var(--ring); border-radius: 28px; padding: 6px; }
+.m2m-core { background: var(--surface); border-radius: 22px; padding: 22px 24px; box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), var(--shadow-soft); }
 .m2m-side { position: sticky; top: 20px; }
 @media (max-width: 860px) { .m2m-side { position: static; } }
 .m2m-main { min-width: 0; }
 .m2m-body { padding-top: 22px; }
 
 .m2m-h2 { font-size: 1rem; font-weight: 600; margin: 0 0 14px; }
-.m2m-h3 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.01em; margin: 26px 0 12px; }
+.m2m-h3 { font-family: var(--font-display); font-size: 1.55rem; font-weight: 400; letter-spacing: 0; margin: 30px 0 12px; }
 .m2m-h4 { font-size: 0.9rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
 .m2m-caption { color: var(--muted); font-size: 0.875rem; margin: 10px 0 0; }
 
@@ -111,7 +116,7 @@ html, body {
 .m2m-kicker { color: var(--muted); font-size: 0.875rem; font-weight: 500; }
 .m2m-hero-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
 .m2m-hero-place { color: var(--muted); font-size: 0.95rem; font-weight: 500; }
-.m2m-hero-title { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 0 0 10px; text-wrap: balance; }
+.m2m-hero-title { font-family: var(--font-display); font-size: 2.35rem; font-weight: 400; letter-spacing: -0.005em; line-height: 1.1; margin: 0 0 10px; text-wrap: balance; }
 .m2m-pill {
   display: inline-block; background: var(--surface); color: var(--accent); border: 1px solid #F8D5C0;
   border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums;
@@ -120,11 +125,12 @@ html, body {
 .m2m-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 .m2m-cards-one { grid-template-columns: minmax(0, 340px); margin: 6px 0 22px; }
 .m2m-card {
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--ring), var(--shadow-soft); border-radius: var(--radius); padding: 16px 18px; min-width: 0;
+  transition: transform 600ms var(--ease), box-shadow 600ms var(--ease);
   display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
 }
 .m2m-card-label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
-.m2m-card-value { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.m2m-card-value { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .m2m-card-unit { font-size: 0.95rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .m2m-card-hint { font-size: 0.875rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
 .m2m-result .m2m-card-number { color: var(--accent); }
@@ -153,9 +159,12 @@ html, body {
 
 .m2m-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 6px; }
 .m2m-inline { margin: 0; }
-.m2m-btn.btn-primary { background: var(--accent); border-color: var(--accent); border-radius: var(--radius-sm); font-weight: 600; }
+.m2m-btn.btn-primary { background: var(--accent); border-color: var(--accent); border-radius: 999px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 12px; padding: 6px 8px 6px 20px;
+  transition: transform 500ms var(--ease), background-color 500ms var(--ease), box-shadow 500ms var(--ease);
+  box-shadow: 0 10px 22px -12px rgba(194, 65, 12, 0.7); }
 .m2m-btn.btn-primary:hover, .m2m-btn.btn-primary:focus { background: #9A3412; border-color: #9A3412; }
-.m2m-tray { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 20px 18px; margin: 14px 0 22px; }
+.m2m-tray { background: var(--surface); box-shadow: 0 0 0 1px var(--ring); border-radius: var(--radius); padding: 4px 20px 18px; margin: 14px 0 22px; }
 .m2m-lines { border-top: 1px solid var(--line); }
 .m2m-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .m2m-line-text { display: flex; flex-direction: column; min-width: 0; }
@@ -168,7 +177,7 @@ html, body {
 /* ---- what changed ---- */
 
 .m2m-lede { color: var(--ink); margin: 0 0 14px; max-width: 70ch; }
-.m2m-details { margin-top: 22px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 16px; background: var(--surface); }
+.m2m-details { margin-top: 22px; box-shadow: 0 0 0 1px var(--ring); border-radius: var(--radius-sm); padding: 10px 16px; background: var(--surface); }
 .m2m-details summary { cursor: pointer; font-weight: 600; }
 .m2m-details[open] summary { margin-bottom: 10px; }
 
@@ -190,7 +199,9 @@ html, body {
   .m2m-card-value { font-size: 1.6rem; }
   .m2m-cards-one { grid-template-columns: minmax(0, 1fr); }
   .m2m-hero { padding: 16px 18px; }
-  .m2m-panel { padding: 16px; }
+  .m2m-core { padding: 16px; }
+  .m2m-bezel { border-radius: 24px; padding: 5px; }
+  .m2m-core { border-radius: 19px; }
 }
 
 /* fingers: a target is at least 44px, and the slider handle can be grabbed */
@@ -199,4 +210,29 @@ html, body {
   .m2m-input { height: 44px; }
   .dash-dropdown-trigger { min-height: 44px; }
   .dash-slider-thumb { width: 24px; height: 24px; }
+}
+
+/* ---- depth, icon and motion (Editorial Luxury direction) ---- */
+
+.m2m-btn-icon { position: relative; flex: none; width: 30px; height: 30px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18); transition: transform 500ms var(--ease), background-color 500ms var(--ease); }
+.m2m-btn-icon::before, .m2m-btn-icon::after { content: ""; position: absolute; left: 50%; top: 50%;
+  width: 12px; height: 1.5px; margin: -0.75px 0 0 -6px; background: #fff; border-radius: 1px; }
+.m2m-btn-icon::after { transform: rotate(90deg); }
+.m2m-btn.btn-primary:hover .m2m-btn-icon { transform: translate(1px, -1px) scale(1.06); background: rgba(255, 255, 255, 0.28); }
+.m2m-btn.btn-primary:active { transform: scale(0.98); }
+
+@media (hover: hover) {
+  .m2m-card:hover { transform: translateY(-2px); }
+}
+
+.nav-tabs .nav-link { transition: color 400ms var(--ease), border-color 400ms var(--ease); }
+
+/* the content of a tab rises into place once, when the tab is opened (transform and opacity only) */
+@keyframes m2m-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.m2m-body > * { animation: m2m-rise 700ms var(--ease) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .m2m-body > * { animation: none; }
+  .m2m-card, .m2m-btn, .m2m-btn-icon, .nav-tabs .nav-link { transition: none; }
 }
