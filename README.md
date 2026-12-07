@@ -8,7 +8,7 @@ Final project for IDC 5130, Databases for Data Science (New College of Florida, 
 Two free hosting plans sit between you and the numbers, and both can make the first visit slow or empty:
 the Render plan puts the Dash app to sleep when nobody has used it for a while (the first page takes
 about a minute to wake), and the Supabase free plan pauses a database after a week without use, in which
-case every tab says so instead of showing numbers. If the page is slow, wait a minute; if it says the
+case every tab says so and shows no numbers. If the page is slow, wait a minute; if it says the
 database is paused, open the project once in Supabase.
 **Team:** Gustavo Penna Giesbrecht and teammates (team size to be confirmed with the professor).
 
@@ -25,7 +25,7 @@ database is paused, open the project once in Supabase.
 
 ## 1. What did you build?
 
-Menu to Movement answers one question: **how many minutes of exercise does a restaurant meal cost?**
+Menu to Movement is built around one question, **how many minutes of exercise does a restaurant meal cost?**
 A person picks a restaurant and a menu item, enters their weight, and the app shows how long they would
 have to jog, play soccer, walk, or do any activity from a catalog of 1,111 to burn it off:
 
@@ -41,7 +41,7 @@ The final app (Dash) has five tabs:
 - **Compare chains.** The median main dish of each restaurant, in minutes.
 - **Explore.** The reverse question: which meals fit in 30 minutes of jogging?
 - **What changed.** How menus moved between 2017 and 2018, by chain and by item, with the probable
-  serving-size changes listed openly instead of hidden in the averages.
+  serving-size changes listed openly and left out of the averages.
 - **Data quality.** What the data covers and what the ETL left out, and why.
 
 Every number comes from a live query to a PostgreSQL database on Supabase, except a food the reader typed in,
@@ -83,11 +83,11 @@ the same scripts and data; running the script once on Supabase is still open.
 - **Items versus item-years.** Names and nutrition change between years for thousands of items, so they live in
   `item_year`; restaurant and category never change for an item, so they live in `menu_item` (third normal form).
 - **Restaurants keyed by name.** `Restaurant_ID` is shared by two chains in the source (IDs 28 and 69), so it is not a safe key.
-- **Rejects are kept, not dropped.** `etl_rejects` makes every exclusion auditable, and the reconciliation check
+- **Rejects are kept.** `etl_rejects` makes every exclusion auditable, and the reconciliation check
   turns the audit into a hard guarantee: if the three numbers stop adding up, the run aborts.
 - **NULL calories stay NULL.** About 17% of item-years have no calorie value. Treating them as zero would make the
   meals look free in exercise, so the app hides them and says so. The share shown in the app is read from a live
-  query, not written into the text, so it changes if the data is reloaded.
+  query, so it changes if the data is reloaded.
 - **`is_meal` by name pattern and calorie floor.** The name in any year counts, because restaurants often drop the
   "Add On" label in a later year. The cost is a few borderline items classified conservatively.
 - **Dash for the final app.** We built the first version in Streamlit (four tabs, no custom CSS) and moved to Dash
@@ -97,7 +97,7 @@ the same scripts and data; running the script once on Supabase is still open.
   in `dash_views.py` that takes a connection and returns components (so it can be tested without a browser), and
   the callbacks in `app_dash.py` are thin. The look is one stylesheet, `assets/style.css`, whose colours are the
   same values the charts use.
-- **A paused or unreachable database shows a message, not a traceback.** Each tab is built inside `safe()`: a
+- **A paused or unreachable database shows a message.** Each tab is built inside `safe()`: a
   connection failure gives a plain explanation, a query that fails for another reason only takes down its own tab,
   and only the exception class name reaches the page, because the driver's message can contain the host and the
   user. After the server refuses our credentials once, the connection stops retrying (the pooler blocks clients that
@@ -120,9 +120,9 @@ column is total sugar and the FDA value is for added sugar.
 13,577 items with calories in both years (Starbucks left out), 8,553 did not change, 2,494 went up, 2,530 went
 down and 2,105 moved by 50 kcal or more. The naive comparison is dominated by serving-size changes (an item
 listed at a different size in the second year), so a pair whose larger value is at least three times the
-smaller is treated as a probable serving-size change (94 pairs) and listed on the page, not averaged. The
+smaller is treated as a probable serving-size change (94 pairs) and listed on the page and left out of the averages. The
 four judgement calls (3 times, 50 kcal, 20 items needed per chain, Starbucks left out) are constants in
-`queries.py` and are printed on the page. A change here is a change in the menu data, not a claim about what
+`queries.py` and are printed on the page. A change here describes the menu data and says nothing about what
 anyone ate.
 
 **Foods typed in by the reader.** A food from a label (name, calories, and optional sodium, fat, fiber and
@@ -161,13 +161,12 @@ counts were corrected everywhere. This is what a derived column recomputed on ev
 - **A BI tool (Tableau, Power BI or Looker Studio) on top of the same database.** It would have given us charts,
   filters and hosting with almost no code, which is a real saving for the app part. The cost is that the central
   number is not a stored value but a formula with a *user input* in it: weight. The reverse question in the Explore
-  tab ("which meals fit 30 minutes of jogging?") is a parameterized query driven by a slider, not a filter on a
-  precomputed field. A BI dashboard would also leave us no way to unit test what the page shows; as it is, 193 tests
+  tab ("which meals fit 30 minutes of jogging?") is a parameterized query driven by a slider, so no precomputed field could hold the answer. A BI dashboard would also leave us no way to unit test what the page shows; as it is, 193 tests
   run the whole app against fake connections and assert the numbers, with no database needed.
 - **Streamlit versus Dash.** Streamlit gave us the first working app quickly: tabs, a shared weight slider,
   `st.connection("sql")` with per-query `ttl` caching, and a deploy from this repository with a secrets panel,
   with no hand-written CSS. Its limits showed when we wanted an order that persists while the reader changes
-  tabs, a layout of our own, and a result that is the centre of the page instead of one block in a column.
+  tabs, a layout of our own, and a result that is the centre of the page, no longer one block in a column.
   Dash costs more code (callbacks, an explicit connection class, a stylesheet) and a host of its own: it runs on
   Render's free plan, which sleeps when idle. We kept the Streamlit app running as the first version, and
   `queries.py` and `calc.py` serve both.
@@ -177,8 +176,7 @@ counts were corrected everywhere. This is what a derived column recomputed on ev
   fix a weight. So minutes stay derived: `calc.minutes_needed` computes them in the app, and SQL computes them when
   the question is an aggregate. We took the middle option exactly where it pays, in `mv_meal_minutes`, which stores
   minutes for the four default activities at a 70 kg reference and rescales with `minutes = minutes_70kg x 70 /
-  weight`, since the formula is linear in 1/weight. That is what made the top-N-per-restaurant query 0.80 ms
-  instead of 159 ms, at about 82,000 rows instead of 23 million.
+  weight`, since the formula is linear in 1/weight. That is what made the top-N-per-restaurant query take 0.80 ms against 159 ms before, at about 82,000 rows against 23 million before.
 - **`is_meal` as a stored column versus a filter repeated in every query.** The rule is a regular expression plus a
   calorie floor; we could have pasted it into each query or wrapped it in a view. Storing it on `menu_item` keeps
   the rule in one place, lets the app filter on a plain boolean, and lets the ETL *report how many rows the rule
@@ -197,14 +195,13 @@ how old the menu data is. Fitness Volt's calculator (https://fitnessvolt.com/tim
 the same meal. SparkCalc's junk-food converter covers 15 generic foods. Mainstream trackers such as MyFitnessPal
 and Cronometer log exercise separately from food. We did not find a tool that combines a documented open dataset
 of 96 chains, an audited load (what was rejected and why), a year-over-year view of the same menus, and a formula
-and source shown on the page. That is a statement about what we found, not proof that none exists.
+and source shown on the page. That describes what we found; it does not prove that none exists.
 
 Whether showing exercise next to calories changes what people order is not settled. A systematic review of
 physical-activity calorie-equivalent labels found no significant difference between minute-based labels and plain
 calorie labels (Seyedhamzeh et al. 2018, https://pmc.ncbi.nlm.nih.gov/articles/PMC6137736), and one experiment found minutes,
 miles and calories-only labels did not differ from each other (Antonelli and Viera 2015,
-https://pmc.ncbi.nlm.nih.gov/articles/PMC4519110). We therefore present the app as a way to understand a meal, not as
-a nudge that works, and we make no claim about behaviour. The same literature is why we avoid language such as
+https://pmc.ncbi.nlm.nih.gov/articles/PMC4519110). We therefore present the app as a way to understand a meal, and we make no claim that it changes behaviour. The same literature is why we avoid language such as
 "earn" or "burn off", streaks and daily targets: an eating-disorder charity, Beat, cautions that exercise-calorie
 labels may trigger compulsive exercise (https://www.beateatingdisorders.org.uk/news/exercise-calorie-labelling/).
 
@@ -212,15 +209,14 @@ labels may trigger compulsive exercise (https://www.beateatingdisorders.org.uk/n
 
 - The formula is a gross estimate: a MET value includes the 1 MET the body spends at rest anyway. A net estimate,
   minutes = kcal / ((MET - 1) x kg) x 60, gives longer times, and the difference is large for gentle activities:
-  at 3.5 MET (walking) the gross minutes are about 29% shorter than the net ones (our arithmetic, not a published
+  at 3.5 MET (walking) the gross minutes are about 29% shorter than the net ones (our arithmetic; it is not a published
   figure). The Compendium says its values do not reflect an individual's exact energy use, and covers adults of
   mean age 19-59 (Herrmann et al. 2024, https://pmc.ncbi.nlm.nih.gov/articles/PMC10818145). Read every result as "about".
 - The menu data is from 2017-2018. Starbucks has 3,849 items in 2017 and 655 in 2018, so years are not compared for that chain.
 - About 17% of item-years have no calorie value; 2,021 of 37,837 items (5.3%) are excluded as non-meals.
 - Some source values are impossible (for example protein above what the calories allow); derived queries filter them.
 - The Compendium PDF lists 1,114 activities and 1,111 were parsed.
-- Foods typed in by a reader are the reader's own numbers: the app checks only that they are plausible, not that
-  they match a real label. A shared food is checked by hand by the owner before anyone else sees it.
+- Foods typed in by a reader are the reader's own numbers: the app checks only that they are plausible; it cannot check them against a real label. A shared food is checked by hand by the owner before anyone else sees it.
 - The Supabase free plan has no backups and pauses an idle project, and Row Level Security is still unrestricted on
   the original tables (it is on, with no policy, for `user_food`). The Render free plan sleeps when idle.
 - `05_etl.sql` is correct on today's data, but an audit found five places that would fail on other data (for
