@@ -157,6 +157,41 @@ def result_card(minutes: float, activity: str) -> html.Div:
     )
 
 
+def hours_text(minutes: float) -> str:
+    """'2 h 12 min' for a long cost; empty under an hour, where the minutes already say it."""
+    whole = round(minutes)
+    if whole < 60:
+        return ""
+    hours, rest = divmod(whole, 60)
+    return f"about {hours} h {rest} min" if rest else f"about {hours} h"
+
+
+def activity_card(row, longest: float, *, lead: bool = False, picked: bool = False) -> html.Div:
+    """One activity as a card: name, the minutes it takes, the effort (MET) and a bar that shows
+    how long it is next to the longest activity shown. A real cost never reads as 0."""
+    minutes = float(row["minutes_exact"])
+    share = 0.0 if longest <= 0 else max(3.0, min(100.0, minutes / longest * 100))
+    tags = [html.Span(f"MET {float(row['met_value']):g}", className="m2m-tag")]
+    if lead:
+        tags.append(html.Span("used for the big number", className="m2m-tag m2m-tag-lead"))
+    if picked:
+        tags.append(html.Span("your pick", className="m2m-tag m2m-tag-pick"))
+    hours = hours_text(minutes)
+    return html.Div(
+        [
+            html.Div(row["activity"], className="m2m-card-label"),
+            html.Div(
+                [html.Span(minutes_text(minutes), className="m2m-card-number"), html.Span(" min", className="m2m-card-unit")],
+                className="m2m-card-value",
+            ),
+            html.Div(hours or "\u00a0", className="m2m-act-hours"),
+            html.Div(html.Div(style={"width": f"{share:.0f}%"}, className="m2m-bar-fill"), className="m2m-bar m2m-act-bar"),
+            html.Div(tags, className="m2m-tags"),
+        ],
+        className="m2m-card m2m-result m2m-act" + (" m2m-act-lead" if lead else ""),
+    )
+
+
 def notice(message: str, color: str = "info") -> dbc.Alert:
     return dbc.Alert(message, color=color, className="m2m-alert")
 
@@ -576,9 +611,10 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     jog_row = defaults[defaults["activity_code"] == JOGGING_CODE]
     lead = jog_row.iloc[0] if not jog_row.empty else defaults.iloc[0]
     parts: list = [
+        html.H3("The item you picked", className="m2m-h3"),
+        caption("This is a preview of the menu item chosen above. Press Add to my order to count it in your order."),
         hero(
             row["item_name"], kcal, restaurant, (lead["minutes_exact"], lead["activity"]),
-            chips=[result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()],
         ),
     ]
 
@@ -589,9 +625,11 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         parts.append(caption(f"Jogging for {whole} {unit} is ", game_equivalent(jog.iloc[0]["minutes"]), "."))
 
     shown = defaults
+    own_codes: set = set()
     if picked:
         chosen = q.activity_by_code(conn, picked)
         if not chosen.empty:
+            own_codes.add(str(picked))
             shown = pd.concat([defaults, _with_minutes(chosen, kcal, weight_kg)], ignore_index=True)
             shown = shown.drop_duplicates("activity_code")
     terms = [t.strip() for t in (extra or "").split(",") if t.strip()]
@@ -601,13 +639,23 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         if found.empty:
             parts.append(notice("No activity found. Try another word."))
         else:
+            own_codes.update(str(c) for c in found["activity_code"])
             shown = pd.concat([shown, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
             shown = shown.drop_duplicates("activity_code")
 
-    shown = shown.sort_values("minutes", ascending=False)
-    height = chart_height(shown["activity"])
-    parts.append(chart(bar_figure(shown, "activity", "minutes", "Minutes", height=height), height))
-    parts.append(caption("Gross estimate for a person of the weight chosen at the top."))
+    shown = shown.sort_values("minutes_exact", ascending=True)
+    longest = float(shown["minutes_exact"].max())
+    lead_code = str(lead["activity_code"])
+    parts.insert(3, html.H3("The same meal in other activities", className="m2m-h3"))
+    parts.insert(4, html.Div(
+        [
+            activity_card(a, longest, lead=str(a["activity_code"]) == lead_code,
+                          picked=str(a["activity_code"]) in own_codes and str(a["activity_code"]) not in q.DEFAULT_ACTIVITY_CODES)
+            for _, a in shown.iterrows()
+        ],
+        className="m2m-acts",
+    ))
+    parts.append(caption("Gross estimate for a person of the weight chosen at the top. The bar compares each activity with the longest one shown."))
     return html.Div(parts)
 
 

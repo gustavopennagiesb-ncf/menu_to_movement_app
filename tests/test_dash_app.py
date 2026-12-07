@@ -60,7 +60,7 @@ def cards(tree) -> dict:
     out = {}
     for node in walk(tree):
         if isinstance(node, html.Div) and "m2m-result" in (getattr(node, "className", None) or ""):
-            label, value = node.children
+            label, value = node.children[:2]
             number = value.children[0].children
             out[label.children] = number
     return out
@@ -106,10 +106,17 @@ def test_the_caption_says_one_minute_not_one_minutes():
     assert "1 minutes" not in text
 
 
-def test_extra_activities_are_added_to_the_chart():
+def test_extra_activities_are_added_as_cards():
     plain = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
     extra = views.meal_result(AppFakeConn(), "McDonald's", 1, 70, "jogging")
-    assert len(figures(extra)[0].data[0].y) > len(figures(plain)[0].data[0].y)
+    assert len(cards(extra)) > len(cards(plain))
+    assert "your pick" in text_of(extra) and "your pick" not in text_of(plain)
+
+
+def test_each_activity_card_shows_its_effort_and_the_shortest_comes_first():
+    tree = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
+    assert list(cards(tree)) == ["Competitive soccer", "Jogging", "Casual soccer", "Walking"]
+    assert "MET 7.5" in text_of(tree) and "about 2 h 12 min" in text_of(tree)
 
 
 def test_a_search_with_no_match_says_so_and_keeps_the_defaults():
@@ -454,10 +461,10 @@ def test_the_activity_picker_lists_groups_and_then_activities():
     assert views.group_activity_options(AppFakeConn(), None) == []
 
 
-def test_a_picked_activity_joins_the_chart_and_the_tray_cards():
+def test_a_picked_activity_joins_the_cards_and_the_tray():
     plain = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
     picked = views.meal_result(AppFakeConn(), "McDonald's", 1, 70, "", "01015")
-    assert len(figures(picked)[0].data[0].y) == len(figures(plain)[0].data[0].y) + 1
+    assert len(cards(picked)) == len(cards(plain)) + 1
     tray = text_of(views.tray_result(AppFakeConn(), [1], 70, "01015"))
     assert "bicycling" in tray.lower()
 

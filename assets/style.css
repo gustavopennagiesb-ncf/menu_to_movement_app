@@ -333,3 +333,17 @@ html, body {
 .m2m-tray .m2m-h4 { margin-top: 20px; }
 .m2m-summary-small { min-height: 44px; }
 .dash-stepper-decrement, .dash-stepper-increment { min-height: 44px; min-width: 44px; }
+
+/* ---- the same meal in other activities: one card each, with a bar ---- */
+.m2m-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin: 4px 0 6px; }
+.m2m-act { gap: 2px; padding: 16px 18px 14px; position: relative; overflow: hidden; }
+.m2m-act .m2m-card-label { font-size: 0.9rem; color: var(--ink); font-weight: 600; line-height: 1.25; min-height: 2.5em; }
+.m2m-act .m2m-card-value { font-size: 2.4rem; margin-top: 2px; }
+.m2m-act-hours { font-size: 0.8rem; color: var(--muted); min-height: 1.2em; }
+.m2m-act-bar { height: 6px; margin: 10px 0 10px; }
+.m2m-act-lead { box-shadow: 0 0 0 1.5px var(--accent), var(--shadow-soft); }
+.m2m-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.m2m-tag { font-size: 0.72rem; font-weight: 500; padding: 2px 9px; border-radius: 999px; color: var(--muted); box-shadow: 0 0 0 1px var(--ring); background: rgba(28, 25, 23, 0.03); }
+.m2m-tag-lead { color: var(--accent); }
+.m2m-tag-pick { background: var(--accent); color: #fff; box-shadow: none; }
+@media (max-width: 760px) { .m2m-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .m2m-act .m2m-card-value { font-size: 2rem; } }
