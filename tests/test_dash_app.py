@@ -6,6 +6,7 @@ callbacks are wired to the right inputs and outputs, which no call to a view can
 """
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -583,3 +584,56 @@ def test_the_what_changed_tab_exists_and_renders_through_the_app(client):
     assert ("changed", "What changed") in views.TABS
     body = call(client, "tab-body.children", [("tabs.active_tab", "changed")])
     assert "13,577" in body and "Four judgement calls" in body
+
+
+# ---- design critique fixes ----------------------------------------------------------------
+
+
+def test_the_hero_leads_with_the_item_and_has_no_small_label_above_it():
+    hero = views.hero("Big Mac", 540, "McDonald's")
+    children = list(hero.children)
+    assert children[0].className == "m2m-hero-title" and text_of(children[0]) == "Big Mac"
+    assert "McDonald's" in text_of(children[1]) and "540 kcal" in text_of(children[1])
+
+
+def test_a_chart_reserves_its_height_before_the_plot_library_arrives():
+    box = views.chart(views.bar_figure(pd.DataFrame({"a": ["x"], "b": [1]}), "a", "b", "t", height=240), 240)
+    assert box.style["minHeight"] == "240px"
+    assert isinstance(box.children, dcc.Graph) and box.children.style["height"] == "240px"
+
+
+def test_explore_shows_the_budget_as_a_readout_not_a_tooltip_over_its_label():
+    controls = views.explore_controls(AppFakeConn())
+    ids = {getattr(n, "id", None) for n in walk(controls)}
+    assert "explore-minutes-readout" in ids
+    sliders = [n for n in walk(controls) if getattr(n, "id", None) == "explore-minutes"]
+    assert sliders and getattr(sliders[0], "tooltip", None) is None
+
+
+def test_one_section_adds_activities_to_the_chart():
+    meal = views.meal_controls(AppFakeConn())
+    extras = [n for n in walk(meal) if getattr(n, "id", None) == "meal-extra"]
+    assert len(extras) == 1  # the word search lives beside the group and activity pickers
+    assert "Or search by word" in text_of(views.activity_group_controls(AppFakeConn()))
+
+
+def test_the_formula_in_the_header_explains_met_on_hover():
+    layout = app_dash.page()
+    formulas = [n for n in walk(layout) if getattr(n, "className", None) == "m2m-formula"]
+    assert formulas and "MET" in formulas[0].title and "sitting still" in formulas[0].title
+
+
+def test_the_secondary_text_colour_is_dark_enough_on_the_page_and_the_hero():
+    def luminance(hex_colour):
+        r, g, b = (int(hex_colour.lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        f = lambda v: v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+
+    def ratio(a, b):
+        la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+        return (la + 0.05) / (lb + 0.05)
+
+    for background in ("#FAF6F3", "#FFFFFF", "#FFF1E8"):
+        assert ratio(views.MUTED, background) >= 4.5
+    css = (Path(__file__).resolve().parent.parent / "assets" / "style.css").read_text()
+    assert f"--muted: {views.MUTED}" in css  # the chart colour and the page colour are one value

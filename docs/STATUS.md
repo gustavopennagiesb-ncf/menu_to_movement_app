@@ -17,6 +17,13 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
   and the team's approval of how credentials are set. The host reads `DB_HOST`, `DB_PORT`,
   `DB_USER`, `DB_PASSWORD` and `DB_NAME` as five separate values, which changes the credential
   location in CLAUDE.md rule 1.
+- **Design critique pass (Impeccable, 2026-12-06), measured on the live page at 1280 and 390 px:**
+  tabs wrap on phones so all five are visible; touch targets at least 44 px on small screens;
+  secondary text contrast raised from 4.4:1 to 5.4:1 (WCAG AA); labels at least 13 px; charts reserve
+  their height so the page does not jump when they load; the hero leads with the item name; the
+  Explore time budget shows its value instead of a tooltip over its label; one section adds
+  activities to the chart; the header formula explains MET on hover. The automatic detector could
+  not run (no Chrome on this machine), so those checks were done by hand in the browser.
 - **The tray** (Meal tab, Dash only): "Add to my order" builds a whole order, kept in the
   browser session. It shows total kcal, minutes for the four default activities, walking
   distance (5 km/h, labelled, independent of the MET), and what is in the order: sodium, sugar,

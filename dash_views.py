@@ -61,7 +61,7 @@ log = logging.getLogger(__name__)
 # `assets/style.css` has the same values as variables; change both together.
 ACCENT = "#C2410C"
 INK = "#1C1917"
-MUTED = "#78716C"
+MUTED = "#6B645F"
 LINE = "#E8E0DA"
 
 DEFAULT_RESTAURANT = "McDonald's"
@@ -112,11 +112,17 @@ def stat_card(label: str, value: str, hint: str | None = None) -> html.Div:
 
 
 def hero(item_name: str, kcal: float, restaurant: str) -> html.Div:
+    """The item is the heading; where it comes from and its calories sit under it."""
     return html.Div(
         [
-            html.Div(restaurant, className="m2m-kicker"),
             html.H2(item_name, className="m2m-hero-title"),
-            html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"),
+            html.Div(
+                [
+                    html.Span(restaurant, className="m2m-hero-place"),
+                    html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"),
+                ],
+                className="m2m-hero-meta",
+            ),
         ],
         className="m2m-hero",
     )
@@ -220,12 +226,18 @@ def bar_figure(
     return fig
 
 
-def chart(figure: go.Figure, height: int) -> dcc.Graph:
-    return dcc.Graph(
-        figure=figure,
-        config={"displayModeBar": False, "scrollZoom": False, "doubleClick": False},
-        style={"height": f"{height}px"},
-        className="m2m-graph",
+def chart(figure: go.Figure, height: int) -> html.Div:
+    """The graph component loads after the rest of the page. Its box is reserved here, so the
+    text below it does not jump when the chart arrives."""
+    return html.Div(
+        dcc.Graph(
+            figure=figure,
+            config={"displayModeBar": False, "scrollZoom": False, "doubleClick": False},
+            style={"height": f"{height}px"},
+            className="m2m-graph",
+        ),
+        className="m2m-graph-box",
+        style={"minHeight": f"{height}px"},
     )
 
 
@@ -384,21 +396,6 @@ def meal_controls(conn) -> html.Div:
             dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
             dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
             activity_group_controls(conn),
-            html.Div(
-                field(
-                    "Add activities to the chart (for example: cycling, swimming)",
-                    dcc.Input(
-                        id="meal-extra",
-                        type="text",
-                        value="",
-                        debounce=True,
-                        placeholder="cycling, swimming",
-                        className="m2m-input",
-                    ),
-                    "meal-extra",
-                ),
-                className="m2m-extra",
-            ),
         ]
     )
 
@@ -420,8 +417,14 @@ def activity_group_controls(conn) -> html.Div:
                                                          placeholder="Choose a group", clearable=True), "meal-group"),
                     field("Activity", dcc.Dropdown(id="meal-activity", options=[], value=None,
                                                    placeholder="Choose an activity", clearable=True), "meal-activity"),
+                    field(
+                        "Or search by word",
+                        dcc.Input(id="meal-extra", type="text", value="", debounce=True,
+                                  placeholder="cycling, swimming", className="m2m-input"),
+                        "meal-extra",
+                    ),
                 ],
-                className="m2m-row-2",
+                className="m2m-row-3",
             ),
         ]
     )
@@ -872,25 +875,30 @@ def explore_controls(conn) -> html.Div:
                         "explore-term",
                     ),
                     field("Pick one", dcc.Dropdown(id="explore-code", options=[], value=None, clearable=False), "explore-code"),
-                    field(
-                        "Time budget (minutes)",
-                        dcc.Slider(
-                            id="explore-minutes",
-                            min=5,
-                            max=180,
-                            step=5,
-                            value=30,
-                            marks={5: "5", 60: "60", 120: "120", 180: "180"},
-                            tooltip={"placement": "top", "always_visible": True},
-                        ),
-                        "explore-minutes",
-                    ),
                 ],
-                className="m2m-row-3",
+                className="m2m-row-2",
             ),
             html.Div(
-                field("Restaurant", dcc.Dropdown(id="explore-restaurant", options=restaurants, value="All", clearable=False), "explore-restaurant"),
-                className="m2m-row-1",
+                [
+                    html.Div(
+                        [
+                            html.Label("Time budget", htmlFor="explore-minutes", className="m2m-field-label"),
+                            html.Div(id="explore-minutes-readout", className="m2m-readout"),
+                            dcc.Slider(
+                                id="explore-minutes",
+                                min=5,
+                                max=180,
+                                step=5,
+                                value=30,
+                                marks={5: "5", 60: "60", 120: "120", 180: "180"},
+                                updatemode="mouseup",
+                            ),
+                        ],
+                        className="m2m-field",
+                    ),
+                    field("Restaurant", dcc.Dropdown(id="explore-restaurant", options=restaurants, value="All", clearable=False), "explore-restaurant"),
+                ],
+                className="m2m-row-2",
             ),
             dcc.Loading(html.Div(id="explore-result"), type="dot", color=ACCENT),
         ]

@@ -84,7 +84,11 @@ def page() -> html.Div:
                             html.P("What does a restaurant meal cost in exercise?", className="m2m-sub"),
                         ]
                     ),
-                    html.Code("minutes = kcal / (MET × weight in kg) × 60", className="m2m-formula"),
+                    html.Code(
+                        "minutes = kcal / (MET × weight in kg) × 60",
+                        className="m2m-formula",
+                        title="MET: how many times more energy an activity burns than sitting still (jogging is about 7.5).",
+                    ),
                 ],
             ),
             html.Div(
@@ -134,6 +138,11 @@ app.layout = page  # a function: Dash calls it on every page load
 @callback(Output("weight-readout", "children"), Input("weight", "value"))
 def show_weight(weight):
     return [html.Span(f"{int(weight or views.DEFAULT_WEIGHT)}", className="m2m-readout-number"), " kg"]
+
+
+@callback(Output("explore-minutes-readout", "children"), Input("explore-minutes", "value"))
+def show_explore_minutes(minutes):
+    return [html.Span(f"{int(minutes or 30)}", className="m2m-readout-number"), " min"]
 
 
 @callback(Output("tab-body", "children"), Input("tabs", "active_tab"))
