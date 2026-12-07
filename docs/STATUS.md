@@ -12,12 +12,11 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
 
 - `app_dash.py` (layout and wiring), `dash_views.py` (what each tab shows), `dash_data.py`
   (connection: `DB_*` environment variables or the local secrets file), `assets/style.css`.
-  Same four tabs, same `queries.py`, `calc.py` and `shared.py`. Run with
-  `python app_dash.py`, or `gunicorn app_dash:server` when hosted. The Streamlit app on
-  `main` is untouched and is still the live URL. **Open decision:** the team's approval of how credentials are set
-  (hosting reads them as
-  `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, which changes CLAUDE.md rule 1
-  and needs the team's approval).
+  Same queries, `calc.py` and `shared.py` as the Streamlit app. Run with `python app_dash.py`,
+  or `gunicorn app_dash:server` when hosted. **Open decisions:** which URL is the final one,
+  and the team's approval of how credentials are set. The host reads `DB_HOST`, `DB_PORT`,
+  `DB_USER`, `DB_PASSWORD` and `DB_NAME` as five separate values, which changes the credential
+  location in CLAUDE.md rule 1.
 - **The tray** (Meal tab, Dash only): "Add to my order" builds a whole order, kept in the
   browser session. It shows total kcal, minutes for the four default activities, walking
   distance (5 km/h, labelled, independent of the MET), and what is in the order: sodium, sugar,
