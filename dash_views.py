@@ -157,6 +157,59 @@ def result_card(minutes: float, activity: str) -> html.Div:
     )
 
 
+def intensity(met: float) -> str:
+    """Light, moderate or vigorous, by the usual cut-offs for MET: under 3, 3 to under 6, 6 and up
+    (the physical-activity guidelines use the same ones). A label only; no formula uses it."""
+    if met < 3:
+        return "Light"
+    return "Moderate" if met < 6 else "Vigorous"
+
+
+INTENSITY_RANGES = (("Light", "under 3 MET"), ("Moderate", "3 to under 6 MET"), ("Vigorous", "6 MET or more"))
+
+
+def met_guide(defaults: pd.DataFrame) -> html.Details:
+    """A folded cheat sheet: what MET means, the three levels and, as examples, the activities
+    of the database that fall in each (the four shown by default, so every MET is a live value)."""
+    cells = []
+    for level, rng in INTENSITY_RANGES:
+        names = [f"{a['activity']} ({float(a['met_value']):g})" for _, a in defaults.iterrows()
+                 if intensity(float(a["met_value"])) == level]
+        cells.append(
+            html.Div(
+                [
+                    html.Div(level, className=f"m2m-card-label m2m-level-{level.lower()}"),
+                    html.Div(rng, className="m2m-guide-range"),
+                    html.Div(", ".join(names) if names else "None of the four shown here", className="m2m-card-hint"),
+                ],
+                className="m2m-card m2m-guide-card",
+            )
+        )
+    return html.Details(
+        [
+            html.Summary("What is MET? A short guide", className="m2m-summary-small"),
+            html.Div(
+                [
+                    html.P(
+                        "MET means metabolic equivalent. 1 MET is the energy you use sitting at rest; "
+                        "an activity at 7 MET uses seven times that. The Compendium of Physical Activities "
+                        "gives one MET value to each of its 1,111 activities.",
+                        className="m2m-guide-text",
+                    ),
+                    html.P(
+                        "In the formula, a higher MET means fewer minutes: at the same weight, an activity "
+                        "with twice the MET burns the meal in half the time.",
+                        className="m2m-guide-text",
+                    ),
+                    html.Div(cells, className="m2m-guide-grid"),
+                    caption("The three levels are the usual cut-offs; the app uses them only as a label."),
+                ]
+            ),
+        ],
+        className="m2m-details-quiet",
+    )
+
+
 def hours_text(minutes: float) -> str:
     """'2 h 12 min' for a long cost; empty under an hour, where the minutes already say it."""
     whole = round(minutes)
@@ -171,7 +224,10 @@ def activity_card(row, longest: float, *, lead: bool = False, picked: bool = Fal
     how long it is next to the longest activity shown. A real cost never reads as 0."""
     minutes = float(row["minutes_exact"])
     share = 0.0 if longest <= 0 else max(3.0, min(100.0, minutes / longest * 100))
-    tags = [html.Span(f"MET {float(row['met_value']):g}", className="m2m-tag")]
+    met = float(row["met_value"])
+    level = intensity(met)
+    tags = [html.Span(level, className=f"m2m-tag m2m-level-{level.lower()}", title="Intensity from the MET value"),
+            html.Span(f"MET {met:g}", className="m2m-tag")]
     if lead:
         tags.append(html.Span("used for the big number", className="m2m-tag m2m-tag-lead"))
     if picked:
@@ -656,6 +712,7 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         className="m2m-acts",
     ))
     parts.append(caption("Gross estimate for a person of the weight chosen at the top. The bar compares each activity with the longest one shown."))
+    parts.append(met_guide(defaults))
     return html.Div(parts)
 
 

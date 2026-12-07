@@ -347,3 +347,13 @@ html, body {
 .m2m-tag-lead { color: var(--accent); }
 .m2m-tag-pick { background: var(--accent); color: #fff; box-shadow: none; }
 @media (max-width: 760px) { .m2m-acts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .m2m-act .m2m-card-value { font-size: 2rem; } }
+.m2m-level-light { color: #3F6B4F; }
+.m2m-level-moderate { color: #8A5A00; }
+.m2m-level-vigorous { color: #A63A0B; font-weight: 600; }
+
+/* ---- MET cheat sheet ---- */
+.m2m-guide-text { font-size: 0.9rem; color: var(--ink); max-width: 70ch; margin: 6px 0; }
+.m2m-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 10px 0 4px; }
+.m2m-guide-card { padding: 12px 14px; gap: 2px; }
+.m2m-guide-range { font-weight: 600; font-size: 0.95rem; }
+@media (hover: hover) { .m2m-guide-card:hover { transform: none; } }

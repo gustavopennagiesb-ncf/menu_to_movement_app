@@ -825,3 +825,15 @@ def test_every_meal_panel_has_a_remove_button_with_its_id():
 def test_an_own_food_has_a_panel_too():
     meals = classes(views.tray_result(AppFakeConn(), [1, -1], 70, None, [MONSTER]), "m2m-meal")
     assert len(meals) == 2 and "Your own food" in text_of(meals[1]) and "210 kcal" in text_of(meals[1])
+
+
+def test_intensity_uses_the_standard_met_cut_offs():
+    assert [views.intensity(m) for m in (2.9, 3, 5.9, 6, 9.5)] == ["Light", "Moderate", "Moderate", "Vigorous", "Vigorous"]
+    text = text_of(views.meal_result(AppFakeConn(), "McDonald's", 1, 70))
+    assert "Vigorous" in text and "Moderate" in text  # jogging 7.5 and walking 3.5
+
+
+def test_the_met_guide_lists_the_live_activities_by_level():
+    text = text_of(views.meal_result(AppFakeConn(), "McDonald's", 1, 70))
+    assert "What is MET?" in text and "Walking (3.5)" in text and "Jogging (7.5)" in text
+    assert "None of the four shown here" in text  # nothing light among the four
