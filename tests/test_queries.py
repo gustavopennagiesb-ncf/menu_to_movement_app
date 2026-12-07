@@ -107,3 +107,28 @@ def test_search_ranks_prefix_matches_before_high_met():
     sql = " ".join(conn.last["sql"].lower().split())
     assert "order by (activity_description ilike :prefix) desc, met_value desc" in sql
     assert conn.last["params"]["prefix"] == "jogging%"
+
+
+# ---- tray and activity groups ---------------------------------------------------------
+
+
+def test_tray_items_binds_the_ids_and_keeps_the_meal_rules():
+    conn = RecordingConn()
+    q.tray_items(conn, [1, 1, 2])
+    call = conn.last
+    assert call["params"]["ids"] == [1, 2]  # one row per distinct item; the view counts repeats
+    assert call["params"]["year"] == q.YEAR
+    assert call["ttl"] == q.TTL
+    flat = " ".join(call["sql"].split())
+    assert "= any(:ids)" in flat and "m.is_meal" in flat and "i.calories > 0" in flat
+    assert "1, 2" not in flat  # ids never written into the SQL text
+
+
+def test_activity_groups_and_their_activities_are_bound_and_cached():
+    conn = RecordingConn()
+    q.list_activity_groups(conn)
+    assert conn.last["ttl"] == q.TTL
+    q.activities_in_group(conn, "bicycling'; drop table activity; --")
+    assert conn.last["params"] == {"heading": "bicycling'; drop table activity; --"}
+    assert "drop table" not in conn.last["sql"]
+    assert conn.last["ttl"] == q.TTL

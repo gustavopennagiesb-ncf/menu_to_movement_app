@@ -161,3 +161,46 @@ def rejects_by_reason(conn) -> pd.DataFrame:
     order by rejected_rows desc""",
         ttl=TTL,
     )
+
+
+def tray_items(conn, ids) -> pd.DataFrame:
+    """The distinct tray items with calories and the five nutrients we sum.
+    The view repeats a row once per time the item was added; the SQL asks once per item."""
+    distinct = sorted({int(i) for i in ids})
+    sql = (
+        """
+    select m.menu_item_id, r.restaurant_name, i.item_name, i.calories,
+           i.sodium, i.sugar, i.protein, i.total_fat, i.dietary_fiber"""
+        + _ITEM_FROM
+        + """
+    where m.menu_item_id = any(:ids)
+      and i.year = :year
+      and i.calories > 0
+      and m.is_meal
+    order by m.menu_item_id"""
+    )
+    return conn.query(sql, params={"ids": distinct, "year": YEAR}, ttl=TTL)
+
+
+def list_activity_groups(conn) -> pd.DataFrame:
+    """The Compendium's major headings, with how many activities each holds."""
+    return conn.query(
+        """
+    select major_heading, count(*) as activities
+    from activity
+    group by major_heading
+    order by major_heading""",
+        ttl=TTL,
+    )
+
+
+def activities_in_group(conn, heading: str) -> pd.DataFrame:
+    return conn.query(
+        """
+    select activity_code, activity_description, met_value
+    from activity
+    where major_heading = :heading
+    order by met_value desc, activity_description""",
+        params={"heading": heading},
+        ttl=TTL,
+    )
