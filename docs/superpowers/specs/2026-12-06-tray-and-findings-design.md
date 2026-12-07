@@ -1,6 +1,6 @@
 # Design: the tray and the findings tab
 
-Date: 2026-12-06. Status: waiting for approval.
+Date: 2026-12-06. Status: approved by Gustavo in chat (2026-12-06) and built in the Dash app on branch `dash-port`: the tray and the "What changed" tab. This document says `st.session_state` and `ui.bars` where the Dash app uses a session store and `dash_views`.
 Reviewed once by an independent reader before it was handed over; the calls made
 in response are marked "our call" below.
 Slice: the app (Bruno), with new SQL that Gustavo and Pedri should read.

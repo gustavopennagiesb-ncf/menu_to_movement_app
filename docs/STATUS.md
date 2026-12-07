@@ -22,10 +22,19 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
   Checked in the browser against the real database: two Big Macs are 1,080 kcal, 97 / 123 /
   132 / 264 minutes at 70 kg; one Big Mac is still 49 / 62 / 66 / 132.
 - 154 tests pass without a database. New SQL is three small read-only queries in `queries.py`
-  (`tray_items`, `list_activity_groups`, `activities_in_group`, plus `activity_by_code`); no
+  (`tray_items`, `list_activity_groups`, `activities_in_group`, `activity_by_code`); no
   schema, ETL or graded query changed.
-- Not built yet: the "What changed" tab (2017 to 2018 pairs), see
-  `docs/superpowers/specs/2026-12-06-tray-and-findings-design.md`.
+- **"What changed" tab** (Dash only): did the same dish get bigger between 2017 and 2018?
+  13,577 items have calories in both years (Starbucks left out): 8,553 unchanged, 2,494 up,
+  2,530 down, 2,105 moved by 50 kcal or more. The naive comparison is dominated by serving-size
+  changes (a whole pizza that became a slice, a slice that became a whole cake), so a pair
+  whose larger value is at least 3x the smaller is treated as a probable serving-size change:
+  94 pairs, listed openly on the page. The chart is the average change per chain (chains with
+  at least 20 comparable items); a table lists the largest changes that survive the rule.
+  The four judgement calls (3x, 50 kcal, 20 items, Starbucks) are constants in `queries.py`
+  and are written on the page. Four read-only queries (`change_summary`, `chain_changes`,
+  `biggest_moves`, `size_changes`), checked on the real database and tested on SQLite.
+  167 tests pass without a database.
 
 ## 2026-12-06: visual redesign of the app (Bruno's slice)
 
