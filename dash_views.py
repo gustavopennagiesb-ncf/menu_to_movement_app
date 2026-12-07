@@ -19,7 +19,16 @@ import plotly.graph_objects as go
 from dash import dash_table, dcc, html
 
 import queries as q
-from calc import game_equivalent, max_kcal_for_budget, minutes_needed, pct_without_calories
+from calc import (
+    DAILY_VALUES,
+    WALK_KMH,
+    game_equivalent,
+    max_kcal_for_budget,
+    minutes_needed,
+    pct_without_calories,
+    tray_nutrients,
+    walk_km,
+)
 from shared import (
     _with_minutes,
     AUTH_MESSAGE,
@@ -359,7 +368,19 @@ def meal_controls(conn) -> html.Div:
                 ],
                 className="m2m-row-2",
             ),
+            html.Div(
+                [
+                    dbc.Button("Add to my order", id="add-to-tray", color="primary", className="m2m-btn"),
+                    html.Span(
+                        "Build a whole order: add several items and see the total.",
+                        className="m2m-caption m2m-inline",
+                    ),
+                ],
+                className="m2m-actions",
+            ),
+            dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
             dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
+            activity_group_controls(conn),
             html.Div(
                 field(
                     "Add activities to the chart (for example: cycling, swimming)",
@@ -379,6 +400,41 @@ def meal_controls(conn) -> html.Div:
     )
 
 
+def activity_group_controls(conn) -> html.Div:
+    """Pick a Compendium group, then an activity in it: housework, dancing, bicycling and the
+    rest of the 1,111 activities, not only the four we start with."""
+    groups = q.list_activity_groups(conn)
+    options = [
+        {"label": f"{row['major_heading']} ({int(row['activities'])})", "value": row["major_heading"]}
+        for _, row in groups.iterrows()
+    ]
+    return html.Div(
+        [
+            html.H3("Burn it with something you already do", className="m2m-h3"),
+            html.Div(
+                [
+                    field("Activity group", dcc.Dropdown(id="meal-group", options=options, value=None,
+                                                         placeholder="Choose a group", clearable=True), "meal-group"),
+                    field("Activity", dcc.Dropdown(id="meal-activity", options=[], value=None,
+                                                   placeholder="Choose an activity", clearable=True), "meal-activity"),
+                ],
+                className="m2m-row-2",
+            ),
+        ]
+    )
+
+
+def group_activity_options(conn, heading) -> list[dict]:
+    """The activities of one group, highest effort first. No group chosen, no options."""
+    if not heading:
+        return []
+    acts = q.activities_in_group(conn, heading)
+    return [
+        {"label": f"{row['activity_description']} (MET {float(row['met_value']):g})", "value": row["activity_code"]}
+        for _, row in acts.iterrows()
+    ]
+
+
 def meal_item_options(conn, restaurant: str):
     """The menu items for one restaurant, as dropdown options, and which one to show first."""
     items = q.list_items(conn, restaurant)
@@ -387,7 +443,7 @@ def meal_item_options(conn, restaurant: str):
     return options, pick_default_item(items, restaurant)
 
 
-def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "") -> html.Div:
+def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "", picked=None) -> html.Div:
     items = q.list_items(conn, restaurant)
     if items.empty:
         return notice("No meals with calorie data for this restaurant in 2018.", "warning")
@@ -424,6 +480,11 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         parts.append(caption(f"Jogging for {whole} {unit} is ", game_equivalent(jog.iloc[0]["minutes"]), "."))
 
     shown = defaults
+    if picked:
+        chosen = q.activity_by_code(conn, picked)
+        if not chosen.empty:
+            shown = pd.concat([defaults, _with_minutes(chosen, kcal, weight_kg)], ignore_index=True)
+            shown = shown.drop_duplicates("activity_code")
     terms = [t.strip() for t in (extra or "").split(",") if t.strip()]
     if terms:
         found = pd.concat([q.search_activities(conn, t, limit=8) for t in terms], ignore_index=True)
@@ -431,7 +492,7 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         if found.empty:
             parts.append(notice("No activity found. Try another word."))
         else:
-            shown = pd.concat([defaults, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
+            shown = pd.concat([shown, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
             shown = shown.drop_duplicates("activity_code")
 
     shown = shown.sort_values("minutes", ascending=False)
@@ -439,6 +500,135 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
     parts.append(chart(bar_figure(shown, "activity", "minutes", "Minutes", height=height), height))
     parts.append(caption("Gross estimate for a person of the weight chosen on the left."))
     return html.Div(parts)
+
+
+# ---- the tray ---------------------------------------------------------------------------
+
+WALKING_CODE = "17160"  # Compendium: walking for pleasure, the walking card of the default four
+NUTRIENT_LABELS = {
+    "sodium": ("Sodium", "mg"),
+    "sugar": ("Sugar", "g"),
+    "protein": ("Protein", "g"),
+    "total_fat": ("Total fat", "g"),
+    "dietary_fiber": ("Fibre", "g"),
+}
+
+
+def nutrient_table(nutrients: pd.DataFrame) -> html.Div:
+    head = html.Thead(
+        html.Tr(
+            [
+                html.Th("Nutrient"),
+                html.Th("In your order", className="m2m-num"),
+                html.Th("Share of daily value", className="m2m-num"),
+                html.Th("Not counted", className="m2m-num"),
+            ]
+        )
+    )
+    body = []
+    for _, row in nutrients.iterrows():
+        label, unit = NUTRIENT_LABELS[row["nutrient"]]
+        share = "n/a" if pd.isna(row["pct_daily"]) else f"{row['pct_daily']:,.0f}%"
+        body.append(
+            html.Tr(
+                [
+                    html.Td(label),
+                    html.Td(f"{row['total']:,.0f} {unit}", className="m2m-num"),
+                    html.Td(share, className="m2m-num"),
+                    html.Td(f"{int(row['left_out'])} of {int(row['items'])}" if row["left_out"] else "0",
+                            className="m2m-num"),
+                ]
+            )
+        )
+    return html.Div(html.Table([head, html.Tbody(body)], className="m2m-table"), className="m2m-table-wrap")
+
+
+def tray_lines(frame: pd.DataFrame, counts: dict) -> html.Div:
+    lines = []
+    for _, row in frame.iterrows():
+        item_id = int(row["menu_item_id"])
+        times = counts[item_id]
+        label = f"{row['item_name']}" + (f" \u00d7 {times}" if times > 1 else "")
+        lines.append(
+            html.Div(
+                [
+                    html.Div(
+                        [html.Span(label, className="m2m-line-name"),
+                         html.Span(f"{row['restaurant_name']} \u00b7 {float(row['calories']) * times:,.0f} kcal",
+                                   className="m2m-line-meta")],
+                        className="m2m-line-text",
+                    ),
+                    dbc.Button("Remove", id={"type": "tray-remove", "index": item_id}, color="link",
+                               size="sm", className="m2m-remove"),
+                ],
+                className="m2m-line",
+            )
+        )
+    return html.Div(lines, className="m2m-lines")
+
+
+def tray_result(conn, ids, weight_kg: float, picked=None) -> html.Div:
+    """Your order: totals in minutes and distance, and what is in it. An empty tray, or one
+    whose items are no longer in the database, shows nothing, so the tab reads as before."""
+    ids = [int(i) for i in (ids or [])]
+    if not ids:
+        return html.Div()
+    frame = q.tray_items(conn, ids)
+    if frame.empty:
+        return html.Div()
+    present = {int(i) for i in frame["menu_item_id"]}
+    kept = [i for i in ids if i in present]
+    counts = {i: kept.count(i) for i in present}
+    rows = frame.set_index("menu_item_id").loc[kept].reset_index()
+    kcal = float(rows["calories"].sum())
+
+    default_rows = q.default_activities(conn)
+    if default_rows.empty:
+        return notice("The default activities are missing from the database, so no minutes can be shown.", "warning")
+    defaults = _with_minutes(default_rows, kcal, weight_kg)
+    cards = [result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()]
+    if picked:
+        chosen = q.activity_by_code(conn, picked)
+        if not chosen.empty:
+            extra = _with_minutes(chosen, kcal, weight_kg).iloc[0]
+            cards.append(result_card(extra["minutes_exact"], extra["activity"]))
+
+    parts: list = [
+        html.H3("Your order", className="m2m-h3"),
+        tray_lines(frame, counts),
+        html.Div(
+            [html.Span(f"{len(kept)} item{'s' if len(kept) != 1 else ''}", className="m2m-kicker"),
+             html.Span(f"{kcal:,.0f} kcal", className="m2m-pill")],
+            className="m2m-total",
+        ),
+        html.Div(cards, className="m2m-cards"),
+    ]
+    walking = defaults[defaults["activity_code"] == WALKING_CODE]
+    if not walking.empty:
+        km = walk_km(float(walking.iloc[0]["minutes_exact"]))
+        parts.append(
+            html.Div(
+                stat_card(
+                    "Walking distance",
+                    f"{km:,.1f} km" if km >= 0.1 else "<0.1 km",
+                    f"At {WALK_KMH:g} km/h, our assumption. The minutes come from the Compendium's "
+                    f"walking activity, which has no pace, so the two are independent.",
+                ),
+                className="m2m-cards m2m-cards-one",
+            )
+        )
+    parts.append(html.H4("What is in it", className="m2m-h4"))
+    parts.append(nutrient_table(tray_nutrients(rows)))
+    shares = ", ".join(f"{k.replace('_', ' ')} {v:,.0f}" for k, v in DAILY_VALUES.items())
+    parts.append(
+        caption(
+            "Shares use adult daily values (FDA): ", shares, " (mg for sodium, g for the rest). ",
+            "Sugar has no share because our column is total sugar, not added sugar. ",
+            "An item with a missing value, or a protein value that is impossible for its calories, ",
+            "is not counted for that nutrient; the last column says how many.",
+        )
+    )
+    return html.Div(parts, className="m2m-tray")
 
 
 # ---- Compare chains ---------------------------------------------------------------------

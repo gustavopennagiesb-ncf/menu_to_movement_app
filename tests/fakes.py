@@ -28,6 +28,31 @@ class AppFakeConn:
 
     def query(self, sql, params=None, ttl=None):
         params = params or {}
+        flat_sql = " ".join(sql.split())
+        if "= any(:ids)" in flat_sql:
+            table = {
+                1: ("McDonald's", "Big Mac", 540.0, 1010.0, 9.0, 25.0, 28.0, 3.0),
+                2: ("McDonald's", "Big Mac", 560.0, None, 9.0, 200.0, 30.0, 3.0),  # no sodium; impossible protein
+            }
+            rows = [(i,) + table[i] for i in params["ids"] if i in table]
+            return pd.DataFrame(
+                rows,
+                columns=["menu_item_id", "restaurant_name", "item_name", "calories", "sodium", "sugar",
+                         "protein", "total_fat", "dietary_fiber"],
+            )
+        if "group by major_heading" in flat_sql:
+            return pd.DataFrame({"major_heading": ["bicycling", "dancing"], "activities": [20, 12]})
+        if "where major_heading = :heading" in flat_sql:
+            return pd.DataFrame(
+                {"activity_code": ["01010", "01015"],
+                 "activity_description": ["bicycling, mountain, uphill", "bicycling, leisure"],
+                 "met_value": [14.0, 4.0]}
+            )
+        if "where activity_code = :code" in flat_sql:
+            return pd.DataFrame(
+                {"activity_code": [params["code"]], "activity_description": ["bicycling, leisure"],
+                 "met_value": [4.0]}
+            )
         if "from restaurant r" in " ".join(sql.split()):
             return pd.DataFrame({"restaurant_name": ["BJ's Restaurant & Brewhouse", "McDonald's"]})
         if "r.restaurant_name = :r" in sql and "i.calories <= :max_kcal" not in sql and "i.item_name, i.calories" in sql.replace("\n", " ").replace("  ", " "):

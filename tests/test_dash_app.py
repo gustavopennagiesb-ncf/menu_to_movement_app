@@ -387,3 +387,73 @@ def test_moving_the_weight_slider_updates_the_meal_cards(client):
         state=[("meal-restaurant.value", "McDonald's")],
     )
     assert "108" in body  # jogging at 40 kg
+
+
+# ---- the tray ---------------------------------------------------------------------------
+
+
+def test_a_tray_of_one_big_mac_gives_the_same_minutes_as_the_single_item_view():
+    single = cards(views.meal_result(AppFakeConn(), "McDonald's", 1, 70))
+    tray = cards(views.tray_result(AppFakeConn(), [1], 70))
+    assert tray == single == {"Competitive soccer": "49", "Jogging": "62", "Casual soccer": "66", "Walking": "132"}
+
+
+def test_two_big_macs_are_priced_as_one_order_of_1080_kcal():
+    one = text_of(views.tray_result(AppFakeConn(), [1], 70))
+    two = text_of(views.tray_result(AppFakeConn(), [1, 1], 70))
+    assert "540 kcal" in one and "1,080 kcal" in two
+    assert cards(views.tray_result(AppFakeConn(), [1, 1], 70))["Competitive soccer"] == "97"  # 1,080 kcal, MET 9.5
+    assert "Big Mac \u00d7 2" in two
+
+
+def test_an_empty_tray_shows_nothing():
+    assert text_of(views.tray_result(AppFakeConn(), [], 70)) == ""
+    assert text_of(views.tray_result(AppFakeConn(), None, 70)) == ""
+
+
+def test_an_item_that_is_no_longer_in_the_database_is_ignored():
+    assert text_of(views.tray_result(AppFakeConn(), [999], 70)) == ""
+    mixed = text_of(views.tray_result(AppFakeConn(), [1, 999], 70))
+    assert "1 item" in mixed and "540 kcal" in mixed
+
+
+def test_the_nutrient_panel_says_what_it_could_not_count():
+    text = text_of(views.tray_result(AppFakeConn(), [1, 2], 70))
+    assert "Sodium" in text and "1,010 mg" in text  # item 2 has no sodium
+    assert "44%" in text  # 1,010 of 2,300 mg
+    assert "1 of 2" in text  # one item missing sodium; one with impossible protein
+    assert "n/a" in text  # sugar has no daily value
+
+
+def test_walking_distance_comes_from_the_walking_minutes_at_five_km_per_hour():
+    text = text_of(views.tray_result(AppFakeConn(), [1], 70))
+    # 540 kcal at MET 3.5, 70 kg is 132 minutes of walking: 132 / 60 * 5 = 11.0 km
+    assert "11.0 km" in text and "5 km/h" in text
+
+
+def test_tray_text_is_shown_as_text():
+    class Tricky(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            frame = super().query(sql, params, ttl)
+            if "= any(:ids)" in " ".join(sql.split()):
+                frame["item_name"] = "<b>Big</b> Mac"
+            return frame
+
+    assert "<b>Big</b> Mac" in text_of(views.tray_result(Tricky(), [1], 70))
+
+
+def test_the_activity_picker_lists_groups_and_then_activities():
+    controls = text_of(views.activity_group_controls(AppFakeConn()))
+    assert "Burn it with something you already do" in controls
+    options = views.group_activity_options(AppFakeConn(), "bicycling")
+    assert [o["value"] for o in options] == ["01010", "01015"]
+    assert "MET 14" in options[0]["label"]
+    assert views.group_activity_options(AppFakeConn(), None) == []
+
+
+def test_a_picked_activity_joins_the_chart_and_the_tray_cards():
+    plain = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
+    picked = views.meal_result(AppFakeConn(), "McDonald's", 1, 70, "", "01015")
+    assert len(figures(picked)[0].data[0].y) == len(figures(plain)[0].data[0].y) + 1
+    tray = text_of(views.tray_result(AppFakeConn(), [1], 70, "01015"))
+    assert "bicycling" in tray.lower()

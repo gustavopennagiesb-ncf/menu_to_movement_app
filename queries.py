@@ -204,3 +204,14 @@ def activities_in_group(conn, heading: str) -> pd.DataFrame:
         params={"heading": heading},
         ttl=TTL,
     )
+
+
+def activity_by_code(conn, code: str) -> pd.DataFrame:
+    return conn.query(
+        """
+    select activity_code, activity_description, met_value
+    from activity
+    where activity_code = :code""",
+        params={"code": code},
+        ttl=TTL,
+    )
