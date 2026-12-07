@@ -1,0 +1,30 @@
+# Render Blueprint for the Dash version of Menu to Movement.
+# Streamlit Community Cloud ignores this file; the live Streamlit app is not affected.
+#
+# The three database values below are NOT stored here. They are typed once into Render's
+# dashboard (Environment) and never go in code, commits, issues, docs or chat (CLAUDE.md rule 1).
+# Five separate fields on purpose: a whole connection string in one field is refused by the app.
+services:
+  - type: web
+    name: menu-to-movement
+    runtime: python
+    plan: free
+    branch: dash-port # change to main once dash-port is merged
+    buildCommand: pip install -r requirements-dash.txt
+    # One worker: the query cache and the connection pool live in the process, and the free
+    # database plan has few connections. Threads serve the callbacks side by side.
+    startCommand: gunicorn app_dash:server --workers 1 --threads 4 --timeout 60 --bind 0.0.0.0:$PORT
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DB_PORT
+        value: "5432" # Supabase session pooler
+      - key: DB_NAME
+        value: postgres
+      - key: DB_HOST
+        sync: false # pooler host, from Supabase > Connect > Session pooler
+      - key: DB_USER
+        sync: false # postgres.<project ref>
+      - key: DB_PASSWORD
+        sync: false # the database password; typed in Render only
