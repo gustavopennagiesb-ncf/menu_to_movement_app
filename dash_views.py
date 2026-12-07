@@ -371,6 +371,8 @@ def meal_controls(conn) -> html.Div:
             html.Div(
                 [
                     dbc.Button("Add to my order", id="add-to-tray", color="primary", className="m2m-btn"),
+                    # always present: Dash will not run a callback whose Input is missing
+                    dbc.Button("Clear order", id="clear-tray", color="link", className="m2m-remove"),
                     html.Span(
                         "Build a whole order: add several items and see the total.",
                         className="m2m-caption m2m-inline",
@@ -430,7 +432,9 @@ def group_activity_options(conn, heading) -> list[dict]:
         return []
     acts = q.activities_in_group(conn, heading)
     return [
-        {"label": f"{row['activity_description']} (MET {float(row['met_value']):g})", "value": row["activity_code"]}
+        {"label": f"{textwrap.shorten(str(row['activity_description']), 70, placeholder='...')} "
+                  f"(MET {float(row['met_value']):g})",
+         "value": row["activity_code"], "title": str(row["activity_description"])}
         for _, row in acts.iterrows()
     ]
 

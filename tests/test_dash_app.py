@@ -383,7 +383,7 @@ def test_moving_the_weight_slider_updates_the_meal_cards(client):
     body = call(
         client,
         "meal-result.children",
-        [("meal-item.value", 1), ("weight.value", 40), ("meal-extra.value", "")],
+        [("meal-item.value", 1), ("weight.value", 40), ("meal-extra.value", ""), ("meal-activity.value", None)],
         state=[("meal-restaurant.value", "McDonald's")],
     )
     assert "108" in body  # jogging at 40 kg
@@ -457,3 +457,50 @@ def test_a_picked_activity_joins_the_chart_and_the_tray_cards():
     assert len(figures(picked)[0].data[0].y) == len(figures(plain)[0].data[0].y) + 1
     tray = text_of(views.tray_result(AppFakeConn(), [1], 70, "01015"))
     assert "bicycling" in tray.lower()
+
+
+def test_the_tray_adds_removes_one_copy_and_clears():
+    assert app_dash.next_tray([], "add", 7) == [7]
+    assert app_dash.next_tray([7], "add", 7) == [7, 7]
+    assert app_dash.next_tray([7, 7, 3], 7) == [7, 3]  # one copy only
+    assert app_dash.next_tray([7], 99) == [7]  # not in the tray: nothing happens
+    assert app_dash.next_tray([7, 3], "clear") == []
+    assert app_dash.next_tray([1], "add", None) == [1]  # no item picked yet
+
+
+def test_the_tray_has_a_size_limit():
+    full = list(range(app_dash.MAX_TRAY))
+    assert len(app_dash.next_tray(full, "add", 999)) == app_dash.MAX_TRAY
+
+
+def test_the_page_keeps_the_tray_in_the_session_store(client):
+    layout = client.get("/_dash-layout").get_data(as_text=True)
+    assert '"id":"tray"' in layout.replace(" ", "") and "session" in layout
+
+
+def test_the_meal_tab_has_the_order_button_and_the_group_picker(client):
+    body = call(client, "tab-body.children", [("tabs.active_tab", "meal")])
+    for part in ("add-to-tray", "clear-tray", "tray-result", "meal-group", "meal-activity"):
+        assert part in body
+
+
+def test_the_tray_result_follows_the_store_and_the_weight(client):
+    body = call(
+        client,
+        "tray-result.children",
+        [("tray.data", [1, 1]), ("weight.value", 70), ("meal-activity.value", None)],
+    )
+    assert "1,080 kcal" in body and "Your order" in body
+
+
+def test_a_very_long_activity_name_is_cut_in_the_list_but_whole_on_hover():
+    class Long(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            frame = super().query(sql, params, ttl)
+            if "where major_heading = :heading" in " ".join(sql.split()):
+                frame["activity_description"] = "ballroom dance, " + "waltz, tango, " * 20
+            return frame
+
+    option = views.group_activity_options(Long(), "dancing")[0]
+    assert len(option["label"]) < 90 and option["label"].count("...") == 1
+    assert option["title"].startswith("ballroom dance, waltz") and len(option["title"]) > 200

@@ -2,6 +2,31 @@
 
 Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
 
+## 2026-12-06: a Dash version of the app, and the tray (branch `dash-port`, not merged)
+
+- `app_dash.py` (layout and wiring), `dash_views.py` (what each tab shows), `dash_data.py`
+  (connection: `DB_*` environment variables or the local secrets file), `assets/style.css`.
+  Same four tabs, same `queries.py`, `calc.py` and `shared.py`. Run with
+  `python app_dash.py`, or `gunicorn app_dash:server` when hosted. The Streamlit app on
+  `main` is untouched and is still the live URL. **Open decision:** which front end is final,
+  and where the Dash one is hosted (needs a hosting account; credentials must be set as
+  `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, which changes CLAUDE.md rule 1
+  and needs the team's approval).
+- **The tray** (Meal tab, Dash only): "Add to my order" builds a whole order, kept in the
+  browser session. It shows total kcal, minutes for the four default activities, walking
+  distance (5 km/h, labelled, independent of the MET), and what is in the order: sodium, sugar,
+  protein, total fat, fibre, with the share of an adult daily value (FDA) where one applies.
+  A missing nutrient, or a protein value that is impossible for its calories, is not
+  counted and the page says how many items it left out. A picker over the 22 Compendium
+  groups adds any of the 1,111 activities to the chart and to the order.
+  Checked in the browser against the real database: two Big Macs are 1,080 kcal, 97 / 123 /
+  132 / 264 minutes at 70 kg; one Big Mac is still 49 / 62 / 66 / 132.
+- 154 tests pass without a database. New SQL is three small read-only queries in `queries.py`
+  (`tray_items`, `list_activity_groups`, `activities_in_group`, plus `activity_by_code`); no
+  schema, ETL or graded query changed.
+- Not built yet: the "What changed" tab (2017 to 2018 pairs), see
+  `docs/superpowers/specs/2026-12-06-tray-and-findings-design.md`.
+
 ## 2026-12-06: visual redesign of the app (Bruno's slice)
 
 The app worked but looked unfinished: a saturated orange in blocks, hand-painted

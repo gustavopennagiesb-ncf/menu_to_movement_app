@@ -12,7 +12,8 @@ from __future__ import annotations
 import logging
 
 import dash_bootstrap_components as dbc
-from dash import Dash, Input, Output, State, callback, dcc, html
+from dash import ALL, Dash, Input, Output, State, callback, ctx, dcc, html
+from dash.exceptions import PreventUpdate
 
 import dash_views as views
 from dash_data import get_conn
@@ -30,6 +31,23 @@ app = Dash(
     meta_tags=[{"name": "viewport", "content": "width=device-width, initial-scale=1"}],
 )
 server = app.server  # what gunicorn serves
+
+
+MAX_TRAY = 30  # a whole order, not a catalogue: keeps one query and one page small
+
+
+def next_tray(tray, action, item_id=None) -> list:
+    """The tray after one click. `action` is "add", "clear" or the id of the item to remove
+    (one copy of it: two Big Macs and a click on Remove leaves one)."""
+    tray = [int(i) for i in (tray or [])]
+    if action == "add":
+        if item_id is not None and len(tray) < MAX_TRAY:
+            tray.append(int(item_id))
+    elif action == "clear":
+        tray = []
+    elif action in tray:
+        tray.remove(action)
+    return tray
 
 
 def safe(label: str, build, *args):
@@ -56,6 +74,7 @@ def page() -> html.Div:
     return html.Div(
         className="m2m-shell",
         children=[
+            dcc.Store(id="tray", storage_type="session", data=[]),
             html.Header(
                 className="m2m-header",
                 children=[
@@ -152,10 +171,55 @@ def meal_items(restaurant):
     Input("meal-item", "value"),
     Input("weight", "value"),
     Input("meal-extra", "value"),
+    Input("meal-activity", "value"),
     State("meal-restaurant", "value"),
 )
-def meal_result(item_id, weight, extra, restaurant):
-    return safe("Meal", views.meal_result, restaurant, item_id, weight or views.DEFAULT_WEIGHT, extra or "")
+def meal_result(item_id, weight, extra, picked, restaurant):
+    return safe("Meal", views.meal_result, restaurant, item_id, weight or views.DEFAULT_WEIGHT, extra or "", picked)
+
+
+@callback(
+    Output("tray", "data"),
+    Input("add-to-tray", "n_clicks"),
+    Input("clear-tray", "n_clicks"),
+    Input({"type": "tray-remove", "index": ALL}, "n_clicks"),
+    State("meal-item", "value"),
+    State("tray", "data"),
+    prevent_initial_call=True,
+)
+def change_tray(add, clear, removes, item_id, tray):
+    # A button that was only just drawn reports no clicks: that is not a click.
+    if not ctx.triggered or not ctx.triggered[0]["value"]:
+        raise PreventUpdate
+    trigger = ctx.triggered_id
+    if trigger == "add-to-tray":
+        return next_tray(tray, "add", item_id)
+    if trigger == "clear-tray":
+        return next_tray(tray, "clear")
+    return next_tray(tray, trigger["index"])
+
+
+@callback(
+    Output("tray-result", "children"),
+    Input("tray", "data"),
+    Input("weight", "value"),
+    Input("meal-activity", "value"),
+)
+def tray_result(tray, weight, picked):
+    return safe("Your order", views.tray_result, tray or [], weight or views.DEFAULT_WEIGHT, picked)
+
+
+@callback(
+    Output("meal-activity", "options"),
+    Output("meal-activity", "value"),
+    Input("meal-group", "value"),
+)
+def group_activities(heading):
+    try:
+        return views.group_activity_options(get_conn(), heading), None
+    except Exception:
+        log.exception("could not list the activities of a group")
+        return [], None
 
 
 # ---- Compare chains ---------------------------------------------------------------------

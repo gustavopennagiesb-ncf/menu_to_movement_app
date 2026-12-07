@@ -147,3 +147,19 @@ html, body {
 .m2m-alert { border-radius: var(--radius-sm); }
 .m2m-alert-text { margin: 0 0 6px; }
 .m2m-alert-detail { margin: 0 0 6px; font-size: 0.82rem; opacity: 0.85; }
+
+/* ---- the tray ---- */
+
+.m2m-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 4px 0 6px; }
+.m2m-inline { margin: 0; }
+.m2m-btn.btn-primary { background: var(--accent); border-color: var(--accent); border-radius: var(--radius-sm); font-weight: 600; }
+.m2m-btn.btn-primary:hover, .m2m-btn.btn-primary:focus { background: #9A3412; border-color: #9A3412; }
+.m2m-tray { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 20px 18px; margin: 14px 0 22px; }
+.m2m-lines { border-top: 1px solid var(--line); }
+.m2m-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.m2m-line-text { display: flex; flex-direction: column; min-width: 0; }
+.m2m-line-name { font-weight: 600; }
+.m2m-line-meta { color: var(--muted); font-size: 0.82rem; }
+.m2m-remove, .m2m-remove.btn-link { color: var(--accent); font-size: 0.85rem; padding: 0 4px; white-space: nowrap; }
+.m2m-total { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
+.m2m-tray .m2m-cards { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
