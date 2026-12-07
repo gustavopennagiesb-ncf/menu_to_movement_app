@@ -276,3 +276,30 @@ html, body {
 .m2m-check { margin: 4px 0 14px; color: var(--muted); font-size: 0.9rem; }
 .m2m-check label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .m2m-check-input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+/* ---- the order: overview and one panel per meal ---- */
+
+.m2m-overview { margin: 6px 0 14px; }
+.m2m-overview-title { font-family: var(--font-display); font-size: clamp(1.8rem, 3.4vw, 2.6rem); font-weight: 400; line-height: 1.05; margin: 0 0 12px; color: var(--on-dark); }
+.m2m-overview-count { color: var(--on-dark-muted); font-size: 0.95rem; font-weight: 500; }
+.m2m-overview .m2m-big-number { font-size: clamp(3.6rem, 8vw, 6rem); }
+
+.m2m-meals { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.m2m-meal { background: var(--surface); box-shadow: 0 0 0 1px var(--ring), var(--shadow-soft); border-radius: var(--radius); padding: 18px 18px 8px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.m2m-meal-head { display: flex; flex-direction: column; gap: 10px; }
+.m2m-meal-name { font-size: 1.05rem; font-weight: 600; margin: 0; line-height: 1.25; overflow-wrap: anywhere; }
+.m2m-meal-place { color: var(--muted); font-size: 0.875rem; }
+.m2m-meal-badges { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.m2m-meal-share { color: var(--muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.m2m-minis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.m2m-mini { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 10px 12px; min-width: 0; }
+.m2m-minis-quiet .m2m-mini { background: rgba(28, 25, 23, 0.04); }
+.m2m-mini-label { font-size: 0.8rem; color: var(--muted); font-weight: 500; }
+.m2m-mini-number { font-size: 1.25rem; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.m2m-minis:not(.m2m-minis-quiet) .m2m-mini-number { color: var(--accent); }
+.m2m-minis-quiet .m2m-mini-number { font-size: 1rem; font-weight: 600; }
+.m2m-mini-unit { font-size: 0.85rem; color: var(--muted); }
+.m2m-meal .m2m-remove { align-self: flex-start; min-height: 44px; }
+.m2m-minis-quiet { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.m2m-minis-quiet .m2m-mini { padding: 8px 10px; }
+.m2m-minis-quiet .m2m-mini-number { font-size: 0.95rem; overflow-wrap: anywhere; }

@@ -769,3 +769,52 @@ def test_a_saved_food_that_is_gone_or_unreadable_says_so(monkeypatch):
     assert "no longer" in app_dash.add_saved_food([], [], 12345)[2]
     monkeypatch.setattr(app_dash, "get_conn", lambda: DownConn())
     assert "could not be read" in app_dash.add_saved_food([], [], 7)[2]
+
+
+# ---- the order: an overview, then one panel per meal --------------------------------------
+
+
+def classes(tree, name):
+    return [n for n in walk(tree) if name in (getattr(n, "className", None) or "").split()]
+
+
+def test_an_order_has_one_overview_and_one_panel_per_meal():
+    tray = views.tray_result(AppFakeConn(), [1, 2], 70)
+    assert len(classes(tray, "m2m-overview")) == 1
+    meals = classes(tray, "m2m-meal")
+    assert len(meals) == 2
+    assert "Meal by meal" in text_of(tray) and "Whole order" in text_of(tray)
+
+
+def test_each_meal_panel_has_its_own_minutes_kcal_and_share_of_the_order():
+    meals = classes(views.tray_result(AppFakeConn(), [1, 2], 70), "m2m-meal")
+    first, second = (text_of(m) for m in meals)
+    assert "540 kcal" in first and "62" in first and "49%" in first  # jogging: 540 / (7.5 x 70) x 60
+    assert "560 kcal" in second and "64" in second and "51%" in second
+    assert "n/a" in second  # item 2 has no sodium: shown as missing, not zero
+
+
+def test_the_overview_adds_the_meals_together():
+    tray = views.tray_result(AppFakeConn(), [1, 2], 70)
+    assert cards(tray)["Jogging"] == "126"  # 1,100 kcal, MET 7.5
+    assert len(cards(tray)) == 4  # the panels per meal do not add result cards of their own
+    assert "2 items" in text_of(classes(tray, "m2m-overview")[0]) and "1,100 kcal" in text_of(classes(tray, "m2m-overview")[0])
+
+
+def test_the_same_dish_twice_is_one_panel_that_says_so():
+    tray = views.tray_result(AppFakeConn(), [1, 1], 70)
+    meals = classes(tray, "m2m-meal")
+    assert len(meals) == 1
+    text = text_of(meals[0])
+    assert "Big Mac × 2" in text and "1,080 kcal" in text and "100%" in text
+
+
+def test_every_meal_panel_has_a_remove_button_with_its_id():
+    ids = {n.id["index"] for n in walk(views.tray_result(AppFakeConn(), [1, 2], 70))
+           if isinstance(getattr(n, "id", None), dict) and n.id.get("type") == "tray-remove"}
+    assert ids == {1, 2}
+
+
+def test_an_own_food_has_a_panel_too():
+    meals = classes(views.tray_result(AppFakeConn(), [1, -1], 70, None, [MONSTER]), "m2m-meal")
+    assert len(meals) == 2 and "Your own food" in text_of(meals[1]) and "210 kcal" in text_of(meals[1])

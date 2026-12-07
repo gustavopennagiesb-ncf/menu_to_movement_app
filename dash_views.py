@@ -660,28 +660,62 @@ def nutrient_table(nutrients: pd.DataFrame) -> html.Div:
     return html.Div(html.Table([head, html.Tbody(body)], className="m2m-table"), className="m2m-table-wrap")
 
 
-def tray_lines(frame: pd.DataFrame, counts: dict) -> html.Div:
-    lines = []
-    for _, row in frame.iterrows():
-        item_id = int(row["menu_item_id"])
-        times = counts[item_id]
-        label = f"{row['item_name']}" + (f" \u00d7 {times}" if times > 1 else "")
-        lines.append(
+def mini_stat(label: str, value: str, unit: str = "") -> html.Div:
+    """A small figure inside a meal panel. Not a `m2m-result` card: those are the order's totals."""
+    return html.Div(
+        [
+            html.Div(label, className="m2m-mini-label"),
+            html.Div([html.Span(value, className="m2m-mini-number"), html.Span(f" {unit}" if unit else "", className="m2m-mini-unit")]),
+        ],
+        className="m2m-mini",
+    )
+
+
+def meal_nutrients(row, times: int) -> list:
+    """What one meal panel says about each nutrient, for all the copies of it in the order. A blank
+    value, and a protein value that is impossible for its calories, read "n/a", never zero."""
+    out = []
+    for name, (label, unit) in NUTRIENT_LABELS.items():
+        value = pd.to_numeric(pd.Series([row[name]]), errors="coerce").iloc[0]
+        if pd.isna(value) or (name == "protein" and value * 4 > float(row["calories"])):
+            shown = "n/a"
+        else:
+            shown = f"{float(value) * times:,.0f} {unit}"
+        out.append(mini_stat(label, shown))
+    return out
+
+
+def meal_panel(row, times: int, order_kcal: float, defaults: pd.DataFrame, weight_kg: float) -> html.Div:
+    """One meal of the order, on its own: calories, share of the order, minutes, nutrients."""
+    item_id = int(row["menu_item_id"])
+    kcal = float(row["calories"]) * times
+    share = kcal / order_kcal * 100 if order_kcal else 0
+    minutes = _with_minutes(defaults, kcal, weight_kg)
+    name = f"{row['item_name']}" + (f" \u00d7 {times}" if times > 1 else "")
+    return html.Div(
+        [
             html.Div(
                 [
                     html.Div(
-                        [html.Span(label, className="m2m-line-name"),
-                         html.Span(f"{row['restaurant_name']} \u00b7 {float(row['calories']) * times:,.0f} kcal",
-                                   className="m2m-line-meta")],
-                        className="m2m-line-text",
+                        [html.H4(name, className="m2m-meal-name"), html.Div(row["restaurant_name"], className="m2m-meal-place")],
+                        className="m2m-meal-title",
                     ),
-                    dbc.Button("Remove", id={"type": "tray-remove", "index": item_id}, color="link",
-                               size="sm", className="m2m-remove"),
+                    html.Div(
+                        [html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"), html.Span(f"{share:,.0f}% of the order", className="m2m-meal-share")],
+                        className="m2m-meal-badges",
+                    ),
                 ],
-                className="m2m-line",
-            )
-        )
-    return html.Div(lines, className="m2m-lines")
+                className="m2m-meal-head",
+            ),
+            html.Div(
+                [mini_stat(a["activity"], minutes_text(a["minutes_exact"]), "min") for _, a in minutes.iterrows()],
+                className="m2m-minis",
+            ),
+            html.Div(meal_nutrients(row, times), className="m2m-minis m2m-minis-quiet"),
+            dbc.Button("Remove one", id={"type": "tray-remove", "index": item_id}, color="link", size="sm", className="m2m-remove"),
+        ],
+        className="m2m-meal",
+    )
 
 
 OWN_FOOD_PLACE = "Your own food"
@@ -738,14 +772,38 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
             extra = _with_minutes(chosen, kcal, weight_kg).iloc[0]
             cards.append(result_card(extra["minutes_exact"], extra["activity"]))
 
+    lead_row = defaults[defaults["activity_code"] == JOGGING_CODE]
+    lead = lead_row.iloc[0] if not lead_row.empty else defaults.iloc[0]
+    count = len(kept)
+    overview = html.Div(
+        [
+            html.Div(
+                [
+                    html.H3("Whole order", className="m2m-overview-title"),
+                    html.Div(
+                        [html.Span(f"{count} item{'s' if count != 1 else ''}", className="m2m-overview-count"),
+                         html.Span(f"{kcal:,.0f} kcal", className="m2m-pill")],
+                        className="m2m-hero-meta",
+                    ),
+                ],
+                className="m2m-hero-text",
+            ),
+            html.Div(
+                [
+                    html.Div(
+                        [html.Span(minutes_text(lead["minutes_exact"]), className="m2m-big-number"), html.Span(" min", className="m2m-big-unit")],
+                        className="m2m-big-value",
+                    ),
+                    html.Div(f"of {lead['activity'].lower()} for all of it", className="m2m-big-label"),
+                ],
+                className="m2m-big",
+            ),
+        ],
+        className="m2m-hero m2m-hero-split m2m-overview",
+    )
     parts: list = [
         html.H3("Your order", className="m2m-h3"),
-        tray_lines(frame, counts),
-        html.Div(
-            [html.Span(f"{len(kept)} item{'s' if len(kept) != 1 else ''}", className="m2m-kicker"),
-             html.Span(f"{kcal:,.0f} kcal", className="m2m-pill")],
-            className="m2m-total",
-        ),
+        overview,
         html.Div(cards, className="m2m-cards"),
     ]
     walking = defaults[defaults["activity_code"] == WALKING_CODE]
@@ -762,7 +820,7 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
                 className="m2m-cards m2m-cards-one",
             )
         )
-    parts.append(html.H4("What is in it", className="m2m-h4"))
+    parts.append(html.H4("What is in the whole order", className="m2m-h4"))
     parts.append(nutrient_table(tray_nutrients(rows)))
     shares = ", ".join(f"{k.replace('_', ' ')} {v:,.0f}" for k, v in DAILY_VALUES.items())
     parts.append(
@@ -773,6 +831,12 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
             "is not counted for that nutrient; the last column says how many.",
         )
     )
+    parts.append(html.H3("Meal by meal", className="m2m-h3"))
+    panels = [
+        meal_panel(frame[frame["menu_item_id"] == i].iloc[0], counts[i], kcal, default_rows, weight_kg)
+        for i in dict.fromkeys(kept)
+    ]
+    parts.append(html.Div(panels, className="m2m-meals"))
     return html.Div(parts, className="m2m-tray")
 
 
