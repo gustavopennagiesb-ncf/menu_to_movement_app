@@ -15,21 +15,11 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from shared import minutes_text  # noqa: F401  (also used as ui.minutes_text)
+
 # Pulled from the theme rather than written here, so there is still exactly one
 # place that sets the accent colour.
 ACCENT = st.get_option("theme.primaryColor") or "#C2410C"
-
-
-def minutes_text(minutes: float) -> str:
-    """Whole minutes, except that a real cost never reads as "0".
-
-    Pass the unrounded value. Anything above zero that rounds to zero shows
-    "<1", which includes exactly 0.5, since Python rounds that down to 0.
-    """
-    rounded = round(minutes)
-    if minutes > 0 and rounded == 0:
-        return "<1"
-    return f"{rounded:,}"
 
 
 def hero(item_name: str, kcal: float, restaurant: str) -> None:
