@@ -947,7 +947,8 @@ def test_the_order_reads_like_a_receipt():
     assert receipts
     lines = [text_of(n) for n in walk(tray) if getattr(n, "className", None) == "m2m-receipt-line"]
     assert len(lines) == 1 and "× 2" in lines[0] and "1,080 kcal" in lines[0]
-    assert "Total" in text_of(receipts[0]) and "Pay it off with" in text_of(receipts[0])
+    assert "Total" in text_of(receipts[0]) and "Same energy as" in text_of(receipts[0])
+    assert "Pay it off" not in text_of(tray)  # neutral wording, no burn-it-off language
 
 
 def test_an_empty_result_is_friendly_and_keeps_its_message():

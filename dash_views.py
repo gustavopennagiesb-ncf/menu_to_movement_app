@@ -1080,7 +1080,7 @@ def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.D
             ),
             html.Div(
                 [
-                    html.Div("Pay it off with", className="m2m-receipt-label"),
+                    html.Div("Same energy as", className="m2m-receipt-label"),
                     html.Div(
                         [html.Span(minutes_text(lead["minutes_exact"]), className="m2m-big-number"), html.Span(" min", className="m2m-big-unit")],
                         className="m2m-big-value",
