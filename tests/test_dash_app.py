@@ -62,7 +62,10 @@ def cards(tree) -> dict:
         if isinstance(node, html.Div) and "m2m-result" in (getattr(node, "className", None) or ""):
             label, value = node.children[:2]
             number = value.children[0].children
-            out[label.children] = number
+            name = label.children
+            if isinstance(name, list):  # [icon, " ", name]: the icon is decoration, keep the name
+                name = name[-1]
+            out[name] = number
     return out
 
 
@@ -454,7 +457,7 @@ def test_tray_text_is_shown_as_text():
 
 def test_the_activity_picker_lists_groups_and_then_activities():
     controls = text_of(views.activity_group_controls(AppFakeConn()))
-    assert "Burn it with something you already do" in controls
+    assert "Compare with something you already do" in controls
     options = views.group_activity_options(AppFakeConn(), "bicycling")
     assert [o["value"] for o in options] == ["01010", "01015"]
     assert "MET 14" in options[0]["label"]
@@ -837,3 +840,37 @@ def test_the_met_guide_lists_the_live_activities_by_level():
     text = text_of(views.meal_result(AppFakeConn(), "McDonald's", 1, 70))
     assert "What is MET?" in text and "Walking (3.5)" in text and "Jogging (7.5)" in text
     assert "None of the four shown here" in text  # nothing light among the four
+
+
+def test_duration_text_and_activity_icons():
+    import dash_views as v
+
+    assert v.duration_text(45) == "45 min"
+    assert v.duration_text(139) == "2 h 19 min"
+    assert v.duration_text(120) == "2 h"
+    assert v.activity_icon("12020") == "\U0001F3C3"
+    assert v.activity_icon("99999", "Bicycling") == "\U0001F6B4"
+    assert v.activity_icon("99999", "Unknown") == "•"
+
+
+def test_compare_highlights_the_meal_tab_chain_and_labels_hours():
+    tree = views.compare_result(AppFakeConn(), "12020", 70, False, "Zaxby's")
+    bar = figures(tree)[0].data[0]
+    colors = dict(zip(bar.y, bar.marker.color))
+    assert colors["Zaxby's"] == views.HIGHLIGHT and colors["Hooters"] == views.ACCENT
+    assert all(" min" in t or t.endswith(" h") for t in bar.text)
+    assert "picked in the Meal tab" in text_of(tree)
+
+
+def test_explore_shows_one_card_per_chain_when_no_restaurant_is_chosen():
+    tree = views.explore_result(AppFakeConn(), "jogging", "12020", 30, "All", 70, "Burgers")
+    text = text_of(tree)
+    assert "One idea from each chain" in text
+    assert "Hamburger" in text and "Chicken Wrap" in text
+
+
+def test_weight_readout_also_shows_pounds():
+    import app_dash
+
+    text = text_of(app_dash.show_weight(70))
+    assert "70" in text and "kg" in text and "154 lb" in text

@@ -205,3 +205,12 @@ def test_the_pair_queries_bind_their_judgement_calls_and_cache():
     assert conn.last["params"]["move"] == q.MOVE_KCAL == 50
     assert conn.last["params"]["excluded"] == "Starbucks" and conn.last["ttl"] == q.TTL
     assert "Starbucks" not in conn.last["sql"]
+
+
+def test_budget_picks_per_chain_binds_the_category():
+    conn = RecordingConn()
+    q.budget_picks_per_chain(conn, 500.0, "Burgers")
+    assert conn.last["params"]["cat"] == "Burgers"
+    assert "distinct on (r.restaurant_name)" in conn.last["sql"]
+    q.budget_picks_per_chain(conn, 500.0)
+    assert "cat" not in conn.last["params"]

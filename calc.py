@@ -48,6 +48,16 @@ NUTRIENTS = ("sodium", "sugar", "protein", "total_fat", "dietary_fiber")
 WALK_KMH = 5.0  # labelled assumption: a steady walk, independent of the Compendium MET
 
 
+STEPS_PER_MIN = 100  # labelled assumption: about 100 steps a minute at a steady walk
+
+
+def walk_steps(minutes: float) -> int:
+    """Steps taken walking for `minutes`, rounded to the nearest 500 so it never looks precise."""
+    if minutes <= 0:
+        return 0
+    return max(500, int(round(minutes * STEPS_PER_MIN / 500.0)) * 500)
+
+
 def walk_km(minutes: float) -> float:
     """Distance covered by walking for `minutes` at WALK_KMH."""
     return minutes / 60 * WALK_KMH

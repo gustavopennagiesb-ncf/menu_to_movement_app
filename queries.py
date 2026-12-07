@@ -120,6 +120,40 @@ def items_within_budget(
     return conn.query(sql, params=params, ttl=TTL)
 
 
+CATEGORIES = (
+    "Burgers", "Sandwiches", "Entrees", "Pizza", "Salads", "Appetizers & Sides",
+    "Fried Potatoes", "Soup", "Baked Goods", "Desserts", "Beverages",
+)
+
+
+def budget_picks_per_chain(conn, max_kcal: float, category: str | None = None, limit: int = 12) -> pd.DataFrame:
+    """One meal per chain: the largest that still fits the budget, so the Explore cards show
+    variety instead of 50 rows from the same menu. `category` (a food_category name) narrows it."""
+    category_filter = "and c.category_name = :cat" if category else ""
+    sql = f"""
+    select restaurant_name, item_name, calories, category_name
+    from (
+        select distinct on (r.restaurant_name)
+               r.restaurant_name, i.item_name, i.calories, c.category_name
+        from item_year i
+        join menu_item m     on m.menu_item_id = i.menu_item_id
+        join restaurant r    on r.restaurant_id = m.restaurant_id
+        join food_category c on c.food_category_id = m.food_category_id
+        where i.year = :year
+          and i.calories > 0
+          and m.is_meal
+          and i.calories <= :max_kcal
+          {category_filter}
+        order by r.restaurant_name, i.calories desc, i.item_name
+    ) best
+    order by calories desc, restaurant_name
+    limit :lim"""
+    params = {"year": YEAR, "max_kcal": max_kcal, "lim": limit}
+    if category:
+        params["cat"] = category
+    return conn.query(sql, params=params, ttl=TTL)
+
+
 def coverage_by_year(conn) -> pd.DataFrame:
     """Calorie coverage per year, with two different shares on purpose.
 

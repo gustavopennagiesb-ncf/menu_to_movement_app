@@ -136,3 +136,11 @@ def test_impossible_protein_is_left_out_of_protein_only():
 def test_an_empty_tray_totals_zero():
     got = by_name(tray_frame().iloc[0:0])
     assert (got["total"] == 0).all() and (got["counted"] == 0).all()
+
+
+def test_walk_steps_rounds_to_500_and_never_shows_zero_for_a_real_walk():
+    from calc import walk_steps
+
+    assert walk_steps(132) == 13000   # Big Mac at 70 kg: 132 min of walking
+    assert walk_steps(1) == 500
+    assert walk_steps(0) == 0

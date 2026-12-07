@@ -156,6 +156,7 @@ def page() -> html.Div:
         className="m2m-shell",
         children=[
             dcc.Store(id="tray", storage_type="session", data=[]),
+            dcc.Store(id="picked-chain", storage_type="session", data=views.DEFAULT_RESTAURANT),
             dcc.Store(id="custom-foods", storage_type="session", data=[]),
             html.Header(
                 className="m2m-header",
@@ -234,7 +235,10 @@ app.layout = page  # a function: Dash calls it on every page load
 
 @callback(Output("weight-readout", "children"), Input("weight", "value"))
 def show_weight(weight):
-    return [html.Span(f"{int(weight or views.DEFAULT_WEIGHT)}", className="m2m-readout-number"), " kg"]
+    kg = int(weight or views.DEFAULT_WEIGHT)
+    # pounds shown beside kilograms for US readers; the formula always uses kg
+    return [html.Span(f"{kg}", className="m2m-readout-number"), " kg",
+            html.Span(f" \u00b7 {round(kg * 2.20462)} lb", className="m2m-readout-alt")]
 
 
 @callback(Output("explore-minutes-readout", "children"), Input("explore-minutes", "value"))
@@ -360,13 +364,22 @@ def group_activities(heading):
 # ---- Compare chains ---------------------------------------------------------------------
 
 
+@callback(Output("picked-chain", "data"), Input("meal-restaurant", "value"), prevent_initial_call=True)
+def remember_chain(restaurant):
+    """The Compare tab highlights the chain last picked in the Meal tab."""
+    return restaurant or no_update
+
+
 @callback(
     Output("compare-result", "children"),
     Input("compare-activity", "value"),
     Input("weight", "value"),
+    Input("compare-all", "value"),
+    State("picked-chain", "data"),
 )
-def compare_result(code, weight):
-    return safe("Compare chains", views.compare_result, code, weight or views.DEFAULT_WEIGHT)
+def compare_result(code, weight, show_all, chain):
+    return safe("Compare chains", views.compare_result, code, weight or views.DEFAULT_WEIGHT,
+                bool(show_all), chain)
 
 
 # ---- Explore ----------------------------------------------------------------------------
@@ -391,9 +404,10 @@ def explore_activities(term):
     Input("explore-minutes", "value"),
     Input("explore-restaurant", "value"),
     Input("weight", "value"),
+    Input("explore-category", "value"),
     State("explore-term", "value"),
 )
-def explore_result(code, minutes, restaurant, weight, term):
+def explore_result(code, minutes, restaurant, weight, category, term):
     return safe(
         "Explore",
         views.explore_result,
@@ -402,6 +416,7 @@ def explore_result(code, minutes, restaurant, weight, term):
         minutes or 30,
         restaurant or "All",
         weight or views.DEFAULT_WEIGHT,
+        category or "All",
     )
 
 

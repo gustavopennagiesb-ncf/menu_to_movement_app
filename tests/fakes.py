@@ -133,6 +133,15 @@ class AppFakeConn:
                     "median_kcal": [1220, 1035, 1000],
                 }
             )
+        if "distinct on (r.restaurant_name)" in sql:
+            return pd.DataFrame(
+                {
+                    "restaurant_name": ["McDonald's", "Zaxby's"],
+                    "item_name": ["Hamburger", "Chicken Wrap"],
+                    "calories": [240.0, 200.0],
+                    "category_name": ["Burgers", "Sandwiches"],
+                }
+            )
         if "i.calories <= :max_kcal" in sql:
             return pd.DataFrame(
                 {
@@ -172,7 +181,7 @@ class EmptyConn(AppFakeConn):
     def query(self, sql, params=None, ttl=None):
         flat = " ".join(sql.split())
         if "i.calories <= :max_kcal" in flat:
-            return pd.DataFrame(columns=["restaurant_name", "item_name", "calories"])
+            return pd.DataFrame(columns=["restaurant_name", "item_name", "calories", "category_name"])
         if "r.restaurant_name = :r" in flat and "menu_item_id, i.item_name" in flat:
             return pd.DataFrame(columns=["menu_item_id", "item_name", "calories"])
         return super().query(sql, params, ttl)

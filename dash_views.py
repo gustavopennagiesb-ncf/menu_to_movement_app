@@ -28,6 +28,7 @@ from calc import (
     pct_without_calories,
     tray_nutrients,
     walk_km,
+    walk_steps,
 )
 from shared import (
     _with_minutes,
@@ -73,6 +74,22 @@ SETTINGS_MISSING_MESSAGE = (
     "DB_PASSWORD and DB_NAME as five separate values, never as one connection string. "
     "Locally it reads `.streamlit/secrets.toml`, the same file the Streamlit version uses."
 )
+
+# A small picture for each activity makes the cards easier to scan. The four defaults have their
+# own; any other activity gets one from its Compendium group, and a plain dot if none fits.
+ACTIVITY_ICONS = {"15605": "\u26bd", "15610": "\u26bd", "12020": "\U0001F3C3", "17160": "\U0001F6B6"}
+GROUP_ICONS = {
+    "Bicycling": "\U0001F6B4", "Running": "\U0001F3C3", "Walking": "\U0001F6B6", "Sports": "\U0001F3C5",
+    "Water Activities": "\U0001F3CA", "Winter Activities": "\u26f7\ufe0f", "Dancing": "\U0001F483",
+    "Conditioning Exercise": "\U0001F3CB\ufe0f", "Home Activities": "\U0001F9F9",
+    "Lawn and Garden": "\U0001F33F", "Music Playing": "\U0001F3B5",
+}
+
+
+def activity_icon(code, heading=None) -> str:
+    """The emoji shown next to an activity name; decoration only, never read by a formula."""
+    return ACTIVITY_ICONS.get(str(code)) or GROUP_ICONS.get(str(heading or ""), "\u2022")
+
 
 TABS = (
     ("meal", "Meal"),
@@ -126,14 +143,19 @@ def hero(item_name: str, kcal: float, restaurant: str, headline: tuple | None = 
     ]
     if headline is None:
         return html.Div(children, className="m2m-hero")
-    minutes, activity = headline
+    minutes, activity = headline[0], headline[1]
+    icon = headline[2] if len(headline) > 2 else None
     big = html.Div(
         [
             html.Div(
                 [html.Span(minutes_text(minutes), className="m2m-big-number"), html.Span(" min", className="m2m-big-unit")],
                 className="m2m-big-value",
             ),
-            html.Div(f"of {activity.lower()} to burn it off", className="m2m-big-label"),
+            html.Div(
+                ([html.Span(icon, className="m2m-icon", **{"aria-hidden": "true"}), " "] if icon else [])
+                + [f"of {activity.lower()} uses the same energy"],
+                className="m2m-big-label",
+            ),
         ],
         className="m2m-big",
     )
@@ -219,6 +241,15 @@ def hours_text(minutes: float) -> str:
     return f"about {hours} h {rest} min" if rest else f"about {hours} h"
 
 
+def duration_text(minutes: float) -> str:
+    """'2 h 19 min' from an hour up, '45 min' below: easier to read on a chart than 139."""
+    whole = round(minutes)
+    if whole < 60:
+        return f"{whole} min"
+    hours, rest = divmod(whole, 60)
+    return f"{hours} h {rest:02d} min" if rest else f"{hours} h"
+
+
 def activity_card(row, longest: float, *, lead: bool = False, picked: bool = False) -> html.Div:
     """One activity as a card: name, the minutes it takes, the effort (MET) and a bar that shows
     how long it is next to the longest activity shown. A real cost never reads as 0."""
@@ -233,9 +264,17 @@ def activity_card(row, longest: float, *, lead: bool = False, picked: bool = Fal
     if picked:
         tags.append(html.Span("your pick", className="m2m-tag m2m-tag-pick"))
     hours = hours_text(minutes)
+    code = str(row.get("activity_code", ""))
+    if code == WALKING_CODE and minutes > 0:
+        steps = f"about {walk_steps(minutes):,} steps"
+        hours = f"{hours} \u00b7 {steps}" if hours else steps
+    icon = activity_icon(code, row.get("major_heading"))
     return html.Div(
         [
-            html.Div(row["activity"], className="m2m-card-label"),
+            html.Div(
+                [html.Span(icon, className="m2m-icon", **{"aria-hidden": "true"}), " ", row["activity"]],
+                className="m2m-card-label",
+            ),
             html.Div(
                 [html.Span(minutes_text(minutes), className="m2m-card-number"), html.Span(" min", className="m2m-card-unit")],
                 className="m2m-card-value",
@@ -278,6 +317,8 @@ def bar_figure(
     height: int,
     fmt: str = ",.0f",
     hover: dict | None = None,
+    labels: list[str] | None = None,
+    colors: list[str] | None = None,
 ) -> go.Figure:
     """Horizontal bars, first row at the top, with each value written at the end of its bar.
 
@@ -300,9 +341,9 @@ def bar_figure(
             x=values,
             y=[wrap_label(c) for c in frame[category]],
             orientation="h",
-            marker_color=ACCENT,
-            text=values,
-            texttemplate="%{text:" + fmt + "}",
+            marker_color=colors if colors is not None else ACCENT,
+            text=labels if labels is not None else values,
+            texttemplate="%{text}" if labels is not None else "%{text:" + fmt + "}",
             textposition="outside",
             textfont=dict(color=INK, size=12),
             cliponaxis=False,
@@ -598,7 +639,7 @@ def activity_group_controls(conn) -> html.Details:
     ]
     return html.Details(
         [
-            html.Summary("Burn it with something you already do", className="m2m-summary"),
+            html.Summary("Compare with something you already do", className="m2m-summary"),
             html.Div(
                 html.Div(
                     [
@@ -670,7 +711,8 @@ def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "
         html.H3("The item you picked", className="m2m-h3"),
         caption("This is a preview of the menu item chosen above. Press Add to my order to count it in your order."),
         hero(
-            row["item_name"], kcal, restaurant, (lead["minutes_exact"], lead["activity"]),
+            row["item_name"], kcal, restaurant,
+            (lead["minutes_exact"], lead["activity"], activity_icon(lead["activity_code"])),
         ),
     ]
 
@@ -1089,12 +1131,28 @@ def compare_controls(conn) -> html.Div:
                 ),
                 className="m2m-row-1",
             ),
-            dcc.Loading(html.Div(id="compare-result"), type="dot", color=ACCENT),
+            dcc.Checklist(
+                id="compare-all",
+                options=[{"label": " Show all chains", "value": "all"}],
+                value=[],
+                className="m2m-check",
+            ),
+            dcc.Loading(
+                html.Div(caption("Loading the chains\u2026"), id="compare-result"),
+                type="dot", color=ACCENT,
+            ),
         ]
     )
 
 
-def compare_result(conn, code: str, weight_kg: float) -> html.Div:
+COMPARE_TOP = 10
+HIGHLIGHT = INK  # the chain picked in the Meal tab stands out in the chart
+
+
+def compare_result(conn, code: str, weight_kg: float, show_all: bool = False, highlight: str | None = None) -> html.Div:
+    """Chains ranked by the minutes their median main dish costs. By default the 10 highest,
+    plus the chain picked in the Meal tab when it is not among them, so the chart stays short;
+    "Show all chains" lists every chain."""
     defaults = q.default_activities(conn)
     row = defaults[defaults["activity_code"] == code]
     if row.empty:
@@ -1109,32 +1167,54 @@ def compare_result(conn, code: str, weight_kg: float) -> html.Div:
     chains["median_kcal"] = chains["median_kcal"].astype(float)
     chains["items"] = chains["items"].astype(float)
     chains["minutes"] = [round(minutes_needed(k, met, weight_kg)) for k in chains["median_kcal"]]
-    ranked = chains.sort_values("minutes", ascending=False)
+    ranked = chains.sort_values("minutes", ascending=False).reset_index(drop=True)
+    ranked["rank"] = range(1, len(ranked) + 1)
 
-    height = chart_height(ranked["restaurant_name"], row=24, base=40)
+    shown = ranked
+    if not show_all:
+        shown = ranked.head(COMPARE_TOP)
+        if highlight and highlight not in set(shown["restaurant_name"]):
+            shown = pd.concat([shown, ranked[ranked["restaurant_name"] == highlight]])
+    labels = [
+        f"{r['restaurant_name']} (#{r['rank']})" if r["rank"] > COMPARE_TOP and not show_all else r["restaurant_name"]
+        for _, r in shown.iterrows()
+    ]
+    shown = shown.assign(chain_label=labels)
+    colors = [HIGHLIGHT if c == highlight else ACCENT for c in shown["restaurant_name"]]
+
+    height = chart_height(shown["chain_label"], row=24, base=40)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     numeric = {"median_kcal", "minutes"}
+    title = (f"Median main dish, in minutes of {name.lower()}" if show_all
+             else f"Top {COMPARE_TOP} chains: median main dish, in minutes of {name.lower()}")
+    notes = []
+    if highlight and highlight in set(ranked["restaurant_name"]):
+        place = int(ranked.loc[ranked["restaurant_name"] == highlight, "rank"].iloc[0])
+        notes.append(caption(f"{highlight}, the chain picked in the Meal tab, is in dark: number {place} of {len(ranked)}."))
     return html.Div(
         [
-            heading(f"Median main dish, in minutes of {name.lower()}"),
+            heading(title),
             chart(
                 bar_figure(
-                    ranked,
-                    "restaurant_name",
+                    shown,
+                    "chain_label",
                     "minutes",
                     "Minutes",
                     height=height,
                     hover={"median_kcal": "Median kcal", "items": "Items"},
+                    labels=[duration_text(m) for m in shown["minutes"]],
+                    colors=colors,
                 ),
                 height,
             ),
+            *notes,
             html.Div(
                 [
-                    html.Div([html.H4("Highest", className="m2m-h4"), simple_table(chains.head(5), cols, numeric)]),
+                    html.Div([html.H4("Highest", className="m2m-h4"), simple_table(ranked.head(5), cols, numeric)]),
                     html.Div(
                         [
                             html.H4("Lowest", className="m2m-h4"),
-                            simple_table(chains.tail(5).iloc[::-1], cols, numeric),
+                            simple_table(ranked.tail(5).iloc[::-1], cols, numeric),
                         ]
                     ),
                 ],
@@ -1185,7 +1265,21 @@ def explore_controls(conn) -> html.Div:
                 ],
                 className="m2m-row-2",
             ),
-            dcc.Loading(html.Div(id="explore-result"), type="dot", color=ACCENT),
+            html.Div(
+                [
+                    html.Div("Kind of food", className="m2m-field-label"),
+                    dcc.RadioItems(
+                        id="explore-category",
+                        options=[{"label": "All", "value": "All"}] + [{"label": c, "value": c} for c in q.CATEGORIES],
+                        value="All",
+                        className="m2m-chip-row",
+                        inputClassName="m2m-chip-input",
+                        labelClassName="m2m-chip",
+                    ),
+                ],
+                className="m2m-field",
+            ),
+            dcc.Loading(html.Div(caption("Loading meals\u2026"), id="explore-result"), type="dot", color=ACCENT),
         ]
     )
 
@@ -1204,7 +1298,27 @@ def explore_activity_options(conn, term: str):
     return options, (JOGGING_CODE if JOGGING_CODE in codes else codes[0])
 
 
-def explore_result(conn, term: str, code, minutes: float, restaurant: str, weight_kg: float) -> html.Div:
+def pick_card(row, minutes: float) -> html.Div:
+    """One meal that fits the budget: chain, item, calories and the minutes it takes."""
+    return html.Div(
+        [
+            html.Div(row["restaurant_name"], className="m2m-card-label"),
+            html.Div(row["item_name"], className="m2m-pick-name"),
+            html.Div(
+                [
+                    html.Span(f"{float(row['calories']):,.0f} kcal", className="m2m-tag"),
+                    html.Span(row.get("category_name") or "", className="m2m-tag") if row.get("category_name") else None,
+                    html.Span(f"{minutes_text(minutes)} min", className="m2m-tag m2m-tag-lead"),
+                ],
+                className="m2m-tags",
+            ),
+        ],
+        className="m2m-card m2m-pick",
+    )
+
+
+def explore_result(conn, term: str, code, minutes: float, restaurant: str, weight_kg: float,
+                   category: str = "All") -> html.Div:
     if not term or not term.strip():
         return notice("Type an activity to search, for example jogging or swimming.")
     found = q.search_activities(conn, term.strip())
@@ -1224,7 +1338,22 @@ def explore_result(conn, term: str, code, minutes: float, restaurant: str, weigh
             className="m2m-cards m2m-cards-one",
         )
     ]
-    items = q.items_within_budget(conn, ceiling, None if restaurant == "All" else restaurant)
+    cat = None if category in (None, "", "All") else category
+    if restaurant == "All":
+        picks = q.budget_picks_per_chain(conn, ceiling, cat)
+        if picks.empty:
+            parts.append(notice("No menu item of this kind fits the budget."))
+            return html.Div(parts)
+        parts.append(heading("One idea from each chain"))
+        parts.append(html.Div(
+            [pick_card(r, minutes_needed(float(r["calories"]), met, weight_kg)) for _, r in picks.iterrows()],
+            className="m2m-picks",
+        ))
+        parts.append(caption("The largest meal of each chain that still fits your time budget. "
+                             "Pick a restaurant above to see its whole list."))
+        return html.Div(parts)
+
+    items = q.items_within_budget(conn, ceiling, restaurant)
     if items.empty:
         parts.append(notice("No menu item fits this budget."))
         return html.Div(parts)
