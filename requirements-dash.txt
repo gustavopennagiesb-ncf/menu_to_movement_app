@@ -1,0 +1,15 @@
+# What the Dash version of the app needs. Streamlit Community Cloud reads requirements.txt, not
+# this file, so the live Streamlit app is unaffected. A host for the Dash app installs this one:
+#   pip install -r requirements-dash.txt
+#   gunicorn app_dash:server
+dash>=4,<5
+dash-bootstrap-components>=2,<3
+gunicorn>=22
+pandas>=2.0
+sqlalchemy>=2.0
+tomli>=2; python_version < "3.11"   # reads .streamlit/secrets.toml on Python 3.10 and older
+
+# Two PostgreSQL drivers on purpose, for the reason given in requirements.txt: psycopg2-binary
+# has no wheel for the newest Python releases, and psycopg (version 3) does.
+psycopg2-binary>=2.9.10
+psycopg[binary]>=3.2

@@ -1,0 +1,680 @@
+"""What the Dash app shows, as plain functions.
+
+Each function takes a connection and ordinary values and returns Dash components. None of
+them knows about callbacks, so a test can call one with a fake connection and read the result,
+and `app_dash.py` stays a thin layer that only wires inputs to these.
+
+Nothing here builds a string of HTML. Text goes into components, and React escapes it, so a
+chain called `BJ's <b>` or an item with an ampersand in it is shown as it is.
+"""
+
+from __future__ import annotations
+
+import logging
+import textwrap
+
+import dash_bootstrap_components as dbc
+import pandas as pd
+import plotly.graph_objects as go
+from dash import dash_table, dcc, html
+
+import queries as q
+from calc import game_equivalent, max_kcal_for_budget, minutes_needed, pct_without_calories
+from shared import (
+    _with_minutes,
+    AUTH_MESSAGE,
+    BLOCKED_MESSAGE,
+    COLUMN_TITLES,
+    DB_DOWN_MESSAGE,
+    DRIVER_MISSING_MESSAGE,
+    JOGGING_CODE,
+    PASSWORD_IS_A_URL_MESSAGE,
+    QUALITY_CHART_COLUMN,
+    TIMEOUT_MESSAGE,
+    _short,
+    assumptions_markdown,
+    is_auth_error,
+    is_blocked_after_failures,
+    is_connection_error,
+    is_missing_secrets,
+    is_query_timeout,
+    item_labels,
+    minutes_text,
+    missing_module_name,
+    password_is_a_connection_string,
+    safe_error_text,
+    settings_shape,
+)
+
+log = logging.getLogger(__name__)
+
+# One place for the colours the charts need, because a Plotly figure cannot read a CSS file.
+# `assets/style.css` has the same values as variables; change both together.
+ACCENT = "#C2410C"
+INK = "#1C1917"
+MUTED = "#78716C"
+LINE = "#E8E0DA"
+
+DEFAULT_RESTAURANT = "McDonald's"
+DEFAULT_ITEM = "Big Mac"
+DEFAULT_WEIGHT = 70
+
+SETTINGS_MISSING_MESSAGE = (
+    "The app has no database settings. Where it is hosted, set DB_HOST, DB_PORT, DB_USER, "
+    "DB_PASSWORD and DB_NAME as five separate values, never as one connection string. "
+    "Locally it reads `.streamlit/secrets.toml`, the same file the Streamlit version uses."
+)
+
+TABS = (
+    ("meal", "Meal"),
+    ("compare", "Compare chains"),
+    ("explore", "Explore"),
+    ("quality", "Data quality"),
+)
+
+
+# ---- small pieces -----------------------------------------------------------------------
+
+
+def heading(text: str) -> html.H3:
+    return html.H3(text, className="m2m-h3")
+
+
+def caption(*children) -> html.P:
+    return html.P(list(children), className="m2m-caption")
+
+
+def field(label: str, control, field_id: str | None = None) -> html.Div:
+    return html.Div(
+        [html.Label(label, className="m2m-field-label", htmlFor=field_id), control],
+        className="m2m-field",
+    )
+
+
+def stat_card(label: str, value: str, hint: str | None = None) -> html.Div:
+    children = [
+        html.Div(label, className="m2m-card-label"),
+        html.Div(value, className="m2m-card-value"),
+    ]
+    if hint:
+        children.append(html.Div(hint, className="m2m-card-hint"))
+    return html.Div(children, className="m2m-card")
+
+
+def hero(item_name: str, kcal: float, restaurant: str) -> html.Div:
+    return html.Div(
+        [
+            html.Div(restaurant, className="m2m-kicker"),
+            html.H2(item_name, className="m2m-hero-title"),
+            html.Span(f"{kcal:,.0f} kcal", className="m2m-pill"),
+        ],
+        className="m2m-hero",
+    )
+
+
+def result_card(minutes: float, activity: str) -> html.Div:
+    """Whole minutes, but a real cost never reads as 0: see `shared.minutes_text`."""
+    return html.Div(
+        [
+            html.Div(activity, className="m2m-card-label"),
+            html.Div(
+                [html.Span(minutes_text(minutes), className="m2m-card-number"), html.Span(" min", className="m2m-card-unit")],
+                className="m2m-card-value",
+            ),
+        ],
+        className="m2m-card m2m-result",
+    )
+
+
+def notice(message: str, color: str = "info") -> dbc.Alert:
+    return dbc.Alert(message, color=color, className="m2m-alert")
+
+
+LABEL_WIDTH = 30  # characters per line before a chart label wraps
+
+
+def wrap_label(text: str, width: int = LABEL_WIDTH) -> str:
+    """A long label broken into lines, so it does not take the bars' room.
+
+    The Compendium's descriptions run to 80 characters ("Swimming, crawl, fast speed, ~75
+    yards/minute, vigorous effort"), and on one line they squeeze the plot to a third."""
+    return "<br>".join(textwrap.wrap(str(text), width) or [""])
+
+
+def chart_height(labels, *, row: int = 34, base: int = 56, width: int = LABEL_WIDTH) -> int:
+    """Pixels for a bar chart: a row each, taller for the labels that wrap."""
+    lines = [max(1, len(textwrap.wrap(str(label), width))) for label in labels]
+    return base + sum(max(row, 16 * n + 20) for n in lines)
+
+
+def bar_figure(
+    frame: pd.DataFrame,
+    category: str,
+    value: str,
+    axis_title: str,
+    *,
+    height: int,
+    fmt: str = ",.0f",
+    hover: dict | None = None,
+) -> go.Figure:
+    """Horizontal bars, first row at the top, with each value written at the end of its bar.
+
+    The axes are fixed, so scrolling over the chart scrolls the page and never zooms it: a
+    chart that rewrites its own axis under the cursor shows numbers that are not true, and
+    this one gets recorded on video.
+    """
+    values = pd.to_numeric(frame[value]).astype(float)
+    custom = None
+    template = "%{y}: %{x:" + fmt + "}<extra></extra>"
+    if hover:
+        custom = frame[list(hover)].to_numpy()
+        extras = "".join(
+            f"<br>{title}: %{{customdata[{i}]:,.0f}}" for i, title in enumerate(hover.values())
+        )
+        template = "%{y}: %{x:" + fmt + "}" + extras + "<extra></extra>"
+
+    fig = go.Figure(
+        go.Bar(
+            x=values,
+            y=[wrap_label(c) for c in frame[category]],
+            orientation="h",
+            marker_color=ACCENT,
+            text=values,
+            texttemplate="%{text:" + fmt + "}",
+            textposition="outside",
+            textfont=dict(color=INK, size=12),
+            cliponaxis=False,
+            customdata=custom,
+            hovertemplate=template,
+        )
+    )
+    top = float(values.max()) if len(values) else 1.0
+    fig.update_layout(
+        height=height,
+        margin=dict(l=0, r=56, t=4, b=14),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, system-ui, sans-serif", color=INK, size=12),
+        bargap=0.35,
+        xaxis=dict(
+            title=dict(text=axis_title, font=dict(color=MUTED)),
+            range=[0, top * 1.08 if top > 0 else 1],
+            fixedrange=True,
+            automargin=True,
+            gridcolor=LINE,
+            zeroline=False,
+            tickfont=dict(color=MUTED),
+        ),
+        yaxis=dict(autorange="reversed", fixedrange=True, automargin=True, tickfont=dict(color=INK)),
+    )
+    return fig
+
+
+def chart(figure: go.Figure, height: int) -> dcc.Graph:
+    return dcc.Graph(
+        figure=figure,
+        config={"displayModeBar": False, "scrollZoom": False, "doubleClick": False},
+        style={"height": f"{height}px"},
+        className="m2m-graph",
+    )
+
+
+def simple_table(frame: pd.DataFrame, columns: list[str], numeric: set[str]) -> html.Div:
+    """A small read-only table. Column names are renamed through `COLUMN_TITLES`."""
+    head = html.Thead(
+        html.Tr(
+            [
+                html.Th(COLUMN_TITLES.get(c, c), className="m2m-num" if c in numeric else "")
+                for c in columns
+            ]
+        )
+    )
+    body = html.Tbody(
+        [
+            html.Tr(
+                [
+                    html.Td(
+                        f"{float(row[c]):,.0f}" if c in numeric else str(row[c]),
+                        className="m2m-num" if c in numeric else "",
+                    )
+                    for c in columns
+                ]
+            )
+            for _, row in frame.iterrows()
+        ]
+    )
+    return html.Div(html.Table([head, body], className="m2m-table"), className="m2m-table-wrap")
+
+
+def sortable_table(frame: pd.DataFrame, numeric: set[str], page_size: int = 12) -> dash_table.DataTable:
+    """A table the reader can sort by clicking a column heading."""
+    return dash_table.DataTable(
+        data=frame.to_dict("records"),
+        columns=[
+            {"name": COLUMN_TITLES.get(c, c), "id": c, "type": "numeric" if c in numeric else "text",
+             "format": {"specifier": ",.0f"} if c in numeric else None}
+            for c in frame.columns
+        ],
+        sort_action="native",
+        page_size=page_size,
+        style_as_list_view=True,
+        style_header={"fontWeight": "600", "backgroundColor": "#FAF6F3", "color": INK, "border": "none",
+                      "borderBottom": f"1px solid {LINE}"},
+        style_cell={"fontFamily": "Inter, system-ui, sans-serif", "fontSize": "14px", "padding": "8px 10px",
+                    "border": "none", "borderBottom": f"1px solid {LINE}", "textAlign": "left",
+                    "maxWidth": "320px", "overflow": "hidden", "textOverflow": "ellipsis"},
+        style_cell_conditional=[{"if": {"column_id": c}, "textAlign": "right"} for c in numeric],
+    )
+
+
+# ---- when something fails ---------------------------------------------------------------
+
+
+def error_view(label: str, exc: BaseException, conn=None) -> dbc.Alert:
+    """A message in place of a traceback. The same rules as the Streamlit app's `guarded`.
+
+    Only the exception class and a redacted copy of its message reach the page: a driver's
+    own words can carry the host, the user or the whole connection string. The full error
+    goes to the server log, where only the team can read it."""
+    log.error("%s failed", label, exc_info=exc)
+    engine = getattr(conn, "engine", None)
+    detail: list = []
+
+    module = missing_module_name(exc)
+    if module:
+        message = DRIVER_MISSING_MESSAGE
+        detail.append(f"The missing module is `{module}`.")
+    elif is_missing_secrets(exc):
+        message = SETTINGS_MISSING_MESSAGE
+        detail.append(f"Error type: {type(exc).__name__}.")
+    elif is_blocked_after_failures(exc):
+        message = BLOCKED_MESSAGE
+        detail.append(f"{type(exc).__name__}: {safe_error_text(exc)}")
+    elif is_query_timeout(exc):
+        message = TIMEOUT_MESSAGE
+        detail.append(f"Error type: {type(exc).__name__}.")
+    elif is_auth_error(exc):
+        refused_url = engine is not None and password_is_a_connection_string(engine)
+        message = PASSWORD_IS_A_URL_MESSAGE if refused_url else AUTH_MESSAGE
+        if engine is not None:
+            detail.append(settings_shape(engine))
+        detail.append(f"{type(exc).__name__}: {safe_error_text(exc)}")
+    elif is_connection_error(exc):
+        message = DB_DOWN_MESSAGE
+        detail.append(f"{type(exc).__name__}: {safe_error_text(exc)}")
+    else:
+        message = f"{label} could not be loaded."
+        detail.append(f"The other tabs may still work. Error type: {type(exc).__name__}.")
+
+    return dbc.Alert(
+        [
+            html.P(message, className="m2m-alert-text"),
+            *[html.P(d, className="m2m-alert-detail") for d in detail if d],
+            html.A("Reload the page to try again", href="/", className="alert-link"),
+        ],
+        color="warning",
+        className="m2m-alert",
+    )
+
+
+# ---- Meal -------------------------------------------------------------------------------
+
+
+def pick_default_item(items: pd.DataFrame, restaurant: str):
+    """The item to show first: the Big Mac at McDonald's, the check the project is built on,
+    otherwise simply the first one. Returns a menu_item_id, or None when there are no items."""
+    if items.empty:
+        return None
+    if restaurant == DEFAULT_RESTAURANT:
+        match = items[items["item_name"].astype(str).str.lower() == DEFAULT_ITEM.lower()]
+        if not match.empty:
+            return int(match.iloc[0]["menu_item_id"])
+    return int(items.iloc[0]["menu_item_id"])
+
+
+def meal_controls(conn) -> html.Div:
+    restaurants = q.list_restaurants(conn)["restaurant_name"].tolist()
+    if not restaurants:
+        return notice("No restaurant has meals with calorie data for 2018.", "warning")
+    start = DEFAULT_RESTAURANT if DEFAULT_RESTAURANT in restaurants else restaurants[0]
+    return html.Div(
+        [
+            html.Div(
+                [
+                    field(
+                        "Restaurant",
+                        dcc.Dropdown(
+                            id="meal-restaurant",
+                            options=restaurants,
+                            value=start,
+                            clearable=False,
+                        ),
+                        "meal-restaurant",
+                    ),
+                    field(
+                        "Menu item",
+                        dcc.Dropdown(id="meal-item", options=[], value=None, clearable=False),
+                        "meal-item",
+                    ),
+                ],
+                className="m2m-row-2",
+            ),
+            dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
+            html.Div(
+                field(
+                    "Add activities to the chart (for example: cycling, swimming)",
+                    dcc.Input(
+                        id="meal-extra",
+                        type="text",
+                        value="",
+                        debounce=True,
+                        placeholder="cycling, swimming",
+                        className="m2m-input",
+                    ),
+                    "meal-extra",
+                ),
+                className="m2m-extra",
+            ),
+        ]
+    )
+
+
+def meal_item_options(conn, restaurant: str):
+    """The menu items for one restaurant, as dropdown options, and which one to show first."""
+    items = q.list_items(conn, restaurant)
+    labels = item_labels(items)
+    options = [{"label": label, "value": item_id} for item_id, label in labels.items()]
+    return options, pick_default_item(items, restaurant)
+
+
+def meal_result(conn, restaurant: str, item_id, weight_kg: float, extra: str = "") -> html.Div:
+    items = q.list_items(conn, restaurant)
+    if items.empty:
+        return notice("No meals with calorie data for this restaurant in 2018.", "warning")
+    if item_id is None:
+        # the item list is still filling in; the database has answered, so nothing is wrong
+        return html.Div()
+    row = items[items["menu_item_id"] == item_id]
+    if row.empty:
+        return notice("Pick a menu item to see what it costs.")
+    row = row.iloc[0]
+    kcal = float(row["calories"])
+
+    default_rows = q.default_activities(conn)
+    if default_rows.empty:
+        return notice(
+            "The default activities are missing from the database, so no minutes can be shown.",
+            "warning",
+        )
+    defaults = _with_minutes(default_rows, kcal, weight_kg)
+
+    parts: list = [
+        hero(row["item_name"], kcal, restaurant),
+        heading("Minutes of exercise needed to burn it"),
+        html.Div(
+            [result_card(a["minutes_exact"], a["activity"]) for _, a in defaults.iterrows()],
+            className="m2m-cards",
+        ),
+    ]
+
+    jog = defaults[defaults["activity_code"] == JOGGING_CODE]
+    if not jog.empty:
+        whole = int(jog.iloc[0]["minutes"])
+        unit = "minute" if whole == 1 else "minutes"
+        parts.append(caption(f"Jogging for {whole} {unit} is ", game_equivalent(jog.iloc[0]["minutes"]), "."))
+
+    shown = defaults
+    terms = [t.strip() for t in (extra or "").split(",") if t.strip()]
+    if terms:
+        found = pd.concat([q.search_activities(conn, t, limit=8) for t in terms], ignore_index=True)
+        found = found.drop_duplicates("activity_code")
+        if found.empty:
+            parts.append(notice("No activity found. Try another word."))
+        else:
+            shown = pd.concat([defaults, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
+            shown = shown.drop_duplicates("activity_code")
+
+    shown = shown.sort_values("minutes", ascending=False)
+    height = chart_height(shown["activity"])
+    parts.append(chart(bar_figure(shown, "activity", "minutes", "Minutes", height=height), height))
+    parts.append(caption("Gross estimate for a person of the weight chosen on the left."))
+    return html.Div(parts)
+
+
+# ---- Compare chains ---------------------------------------------------------------------
+
+
+def compare_controls(conn) -> html.Div:
+    defaults = q.default_activities(conn)
+    if defaults.empty:
+        return notice("The default activities are missing from the database, so chains cannot be compared.", "warning")
+    names = {r["activity_code"]: _short(r["activity_code"], r["activity_description"]) for _, r in defaults.iterrows()}
+    start = JOGGING_CODE if JOGGING_CODE in names else next(iter(names))
+    return html.Div(
+        [
+            html.Div(
+                field(
+                    "Activity",
+                    dcc.Dropdown(
+                        id="compare-activity",
+                        options=[{"label": n, "value": c} for c, n in names.items()],
+                        value=start,
+                        clearable=False,
+                    ),
+                    "compare-activity",
+                ),
+                className="m2m-row-1",
+            ),
+            dcc.Loading(html.Div(id="compare-result"), type="dot", color=ACCENT),
+        ]
+    )
+
+
+def compare_result(conn, code: str, weight_kg: float) -> html.Div:
+    defaults = q.default_activities(conn)
+    row = defaults[defaults["activity_code"] == code]
+    if row.empty:
+        return notice("Pick an activity to compare the chains.")
+    met = float(row.iloc[0]["met_value"])
+    name = _short(code, row.iloc[0]["activity_description"])
+
+    chains = q.chain_medians(conn)
+    if chains.empty:
+        return notice("Not enough data to compare chains.")
+    chains = chains.copy()
+    chains["median_kcal"] = chains["median_kcal"].astype(float)
+    chains["items"] = chains["items"].astype(float)
+    chains["minutes"] = [round(minutes_needed(k, met, weight_kg)) for k in chains["median_kcal"]]
+    ranked = chains.sort_values("minutes", ascending=False)
+
+    height = chart_height(ranked["restaurant_name"], row=24, base=40)
+    cols = ["restaurant_name", "median_kcal", "minutes"]
+    numeric = {"median_kcal", "minutes"}
+    return html.Div(
+        [
+            heading(f"Median main dish, in minutes of {name.lower()}"),
+            chart(
+                bar_figure(
+                    ranked,
+                    "restaurant_name",
+                    "minutes",
+                    "Minutes",
+                    height=height,
+                    hover={"median_kcal": "Median kcal", "items": "Items"},
+                ),
+                height,
+            ),
+            html.Div(
+                [
+                    html.Div([html.H4("Highest", className="m2m-h4"), simple_table(chains.head(5), cols, numeric)]),
+                    html.Div(
+                        [
+                            html.H4("Lowest", className="m2m-h4"),
+                            simple_table(chains.tail(5).iloc[::-1], cols, numeric),
+                        ]
+                    ),
+                ],
+                className="m2m-row-2",
+            ),
+            caption("Main dishes only (entrees, burgers, sandwiches, pizza), chains with at least 20 items, 2018."),
+        ]
+    )
+
+
+# ---- Explore ----------------------------------------------------------------------------
+
+
+def explore_controls(conn) -> html.Div:
+    restaurants = ["All"] + q.list_restaurants(conn)["restaurant_name"].tolist()
+    return html.Div(
+        [
+            html.Div(
+                [
+                    field(
+                        "Activity",
+                        dcc.Input(id="explore-term", type="text", value="jogging", debounce=True, className="m2m-input"),
+                        "explore-term",
+                    ),
+                    field("Pick one", dcc.Dropdown(id="explore-code", options=[], value=None, clearable=False), "explore-code"),
+                    field(
+                        "Time budget (minutes)",
+                        dcc.Slider(
+                            id="explore-minutes",
+                            min=5,
+                            max=180,
+                            step=5,
+                            value=30,
+                            marks={5: "5", 60: "60", 120: "120", 180: "180"},
+                            tooltip={"placement": "top", "always_visible": True},
+                        ),
+                        "explore-minutes",
+                    ),
+                ],
+                className="m2m-row-3",
+            ),
+            html.Div(
+                field("Restaurant", dcc.Dropdown(id="explore-restaurant", options=restaurants, value="All", clearable=False), "explore-restaurant"),
+                className="m2m-row-1",
+            ),
+            dcc.Loading(html.Div(id="explore-result"), type="dot", color=ACCENT),
+        ]
+    )
+
+
+def explore_activity_options(conn, term: str):
+    """The activities matching the search, as dropdown options, jogging first when present."""
+    if not term or not term.strip():
+        return [], None
+    found = q.search_activities(conn, term.strip())
+    if found.empty:
+        return [], None
+    options = [
+        {"label": str(d), "value": str(c)} for c, d in zip(found["activity_code"], found["activity_description"])
+    ]
+    codes = [o["value"] for o in options]
+    return options, (JOGGING_CODE if JOGGING_CODE in codes else codes[0])
+
+
+def explore_result(conn, term: str, code, minutes: float, restaurant: str, weight_kg: float) -> html.Div:
+    if not term or not term.strip():
+        return notice("Type an activity to search, for example jogging or swimming.")
+    found = q.search_activities(conn, term.strip())
+    if found.empty:
+        return notice("No activity found. Try another word.")
+    if code is None:
+        return html.Div()  # the activity list is still filling in
+    row = found[found["activity_code"].astype(str) == str(code)]
+    if row.empty:
+        return notice("Pick one of the activities found.")
+    met = float(row.iloc[0]["met_value"])
+    ceiling = max_kcal_for_budget(met, weight_kg, minutes)
+
+    parts: list = [
+        html.Div(
+            stat_card("Largest meal this budget can burn", f"{ceiling:,.0f} kcal"),
+            className="m2m-cards m2m-cards-one",
+        )
+    ]
+    items = q.items_within_budget(conn, ceiling, None if restaurant == "All" else restaurant)
+    if items.empty:
+        parts.append(notice("No menu item fits this budget."))
+        return html.Div(parts)
+
+    items = items.copy()
+    items["calories"] = items["calories"].astype(float)
+    items["minutes"] = [round(minutes_needed(float(k), met, weight_kg)) for k in items["calories"]]
+    parts.append(sortable_table(items[["restaurant_name", "item_name", "calories", "minutes"]], {"calories", "minutes"}))
+    parts.append(caption("Closest to the budget first; up to 50 meals. Click a column heading to sort."))
+    return html.Div(parts)
+
+
+# ---- Data quality -----------------------------------------------------------------------
+
+
+def quality_result(conn) -> html.Div:
+    split = q.meal_split(conn)
+    meals = int(split.loc[split["is_meal"].astype(bool), "items"].sum())
+    non_meals = int(split.loc[~split["is_meal"].astype(bool), "items"].sum())
+    rejects = q.rejects_by_reason(conn)
+    cov = q.coverage_by_year(conn)
+    pct_no_calories = pct_without_calories(
+        int(cov["items"].sum()) if not cov.empty else 0,
+        int(cov["with_calories"].sum()) if not cov.empty else 0,
+    )
+    zeros = int(cov["zero_calories"].sum()) if not cov.empty else 0
+
+    cards = html.Div(
+        [
+            stat_card("Meals", f"{meals:,}", "Menu items the other tabs can use."),
+            stat_card("Non-meals", f"{non_meals:,}", "Add-ons, substitutions and items under 30 kcal."),
+            stat_card("Rejected rows", f"{int(rejects['rejected_rows'].sum()):,}", "Source rows the ETL refused, each kept with a reason."),
+            stat_card("No calorie value", f"{pct_no_calories:.1f}%", "Item-years where calories is NULL, never read as zero."),
+        ],
+        className="m2m-cards",
+    )
+
+    parts: list = [cards, heading("Items with a calorie value above zero, by year")]
+    if not cov.empty:
+        yearly = cov.assign(year=cov["year"].astype(str)).sort_values("year")
+        parts.append(
+            chart(
+                bar_figure(
+                    yearly,
+                    "year",
+                    QUALITY_CHART_COLUMN,
+                    "% of item-years with calories above zero",
+                    height=40 * len(yearly) + 70,
+                    fmt=".1f",
+                ),
+                40 * len(yearly) + 70,
+            )
+        )
+    parts.append(
+        caption(
+            f"Above zero, not just present: {zeros:,} item-years record exactly 0 kcal. They have a "
+            "value, so they are not part of the share without a calorie value, but every other tab "
+            "requires calories > 0 and leaves them out."
+        )
+    )
+    parts.append(heading("Rejected rows by reason"))
+    parts.append(simple_table(rejects, list(rejects.columns), {"rejected_rows"}))
+    parts.append(
+        caption(
+            "Nothing is dropped silently: every rejected row is kept in etl_rejects with a reason, "
+            "and each ETL run checks that rows read equals rows loaded plus rows rejected."
+        )
+    )
+    parts.append(dcc.Markdown(assumptions_markdown(pct_no_calories), className="m2m-markdown"))
+    parts.append(
+        html.P(
+            [
+                html.Strong("One chain cannot be compared across years. "),
+                "Starbucks has 3,849 items in 2017 against 655 in 2018, which is a change in how the "
+                "chain was surveyed, not a change to its menu. Every query that compares the two years "
+                "leaves Starbucks out; the app itself shows 2018 only, so nothing on the other tabs "
+                "depends on this.",
+            ],
+            className="m2m-note",
+        )
+    )
+    return html.Div(parts)

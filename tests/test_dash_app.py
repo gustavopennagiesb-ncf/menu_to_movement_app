@@ -1,0 +1,389 @@
+"""The Dash app, tested without a database.
+
+The views are plain functions, so most tests call one with a fake connection and read the
+component tree it returns. A few go through Flask's test client instead, to prove that the
+callbacks are wired to the right inputs and outputs, which no call to a view can show.
+"""
+
+import json
+
+import pandas as pd
+import pytest
+from dash import dcc, html
+from dash.development.base_component import Component
+
+import app_dash
+import dash_views as views
+from tests.fakes import (
+    AppFakeConn,
+    BadPasswordConn,
+    DownConn,
+    QueryTimeoutConn,
+    SameLabelConn,
+    SlowQueryErrorConn,
+    TinyMealConn,
+    FAKE_HOST,
+    FAKE_USER,
+)
+
+
+# ---- reading a component tree ------------------------------------------------------------
+
+
+def walk(node):
+    """Every component in a tree, depth first."""
+    if isinstance(node, Component):
+        yield node
+        yield from walk(getattr(node, "children", None))
+    elif isinstance(node, (list, tuple)):
+        for child in node:
+            yield from walk(child)
+
+
+def text_of(node) -> str:
+    """All the text a reader would see, with the pieces joined by spaces."""
+    parts = []
+    if isinstance(node, str):
+        parts.append(node)
+    elif isinstance(node, (list, tuple)):
+        parts += [text_of(c) for c in node]
+    elif isinstance(node, Component):
+        parts.append(text_of(getattr(node, "children", None)))
+    return " ".join(p for p in parts if p)
+
+
+def cards(tree) -> dict:
+    """{activity: minutes as shown} from the result cards, so a number is tied to its activity."""
+    out = {}
+    for node in walk(tree):
+        if isinstance(node, html.Div) and "m2m-result" in (getattr(node, "className", None) or ""):
+            label, value = node.children
+            number = value.children[0].children
+            out[label.children] = number
+    return out
+
+
+def figures(tree):
+    return [n.figure for n in walk(tree) if isinstance(n, dcc.Graph)]
+
+
+# ---- Meal --------------------------------------------------------------------------------
+
+
+def test_big_mac_at_70_kg_gives_the_verified_minutes():
+    tree = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
+    assert cards(tree) == {
+        "Competitive soccer": "49",
+        "Jogging": "62",
+        "Casual soccer": "66",
+        "Walking": "132",
+    }
+
+
+def test_a_lighter_person_needs_longer():
+    # 540 kcal, 40 kg, jogging MET 7.5 = 108 minutes
+    assert cards(views.meal_result(AppFakeConn(), "McDonald's", 1, 40))["Jogging"] == "108"
+
+
+def test_the_hero_names_the_chain_the_item_and_the_calories():
+    text = text_of(views.meal_result(AppFakeConn(), "McDonald's", 1, 70))
+    assert "McDonald's" in text and "Big Mac" in text and "540 kcal" in text
+
+
+def test_a_tiny_meal_shows_less_than_one_minute_not_zero():
+    # 10 kcal, 150 kg, competitive soccer (MET 9.5) is well under half a minute
+    tree = views.meal_result(TinyMealConn(), "BJ's Restaurant & Brewhouse", 7, 150)
+    assert cards(tree)["Competitive soccer"] == "<1"
+    assert "0" not in cards(tree).values()
+
+
+def test_the_caption_says_one_minute_not_one_minutes():
+    text = text_of(views.meal_result(TinyMealConn(), "BJ's Restaurant & Brewhouse", 7, 70))
+    assert "Jogging for 1 minute is" in text
+    assert "1 minutes" not in text
+
+
+def test_extra_activities_are_added_to_the_chart():
+    plain = views.meal_result(AppFakeConn(), "McDonald's", 1, 70)
+    extra = views.meal_result(AppFakeConn(), "McDonald's", 1, 70, "jogging")
+    assert len(figures(extra)[0].data[0].y) > len(figures(plain)[0].data[0].y)
+
+
+def test_a_search_with_no_match_says_so_and_keeps_the_defaults():
+    class NoMatch(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            if "ilike" in sql:
+                return pd.DataFrame(columns=["activity_code", "activity_description", "met_value"])
+            return super().query(sql, params, ttl)
+
+    tree = views.meal_result(NoMatch(), "McDonald's", 1, 70, "zzz")
+    assert "No activity found" in text_of(tree)
+    assert len(cards(tree)) == 4
+
+
+def test_the_item_dropdown_starts_on_the_big_mac_at_mcdonalds():
+    options, value = views.meal_item_options(AppFakeConn(), "McDonald's")
+    assert value == 1 and len(options) == 2
+
+
+def test_another_restaurant_starts_on_its_first_item():
+    items = pd.DataFrame({"menu_item_id": [9, 8], "item_name": ["Whopper", "Fries"], "calories": [660.0, 380.0]})
+    assert views.pick_default_item(items, "Burger King") == 9
+    assert views.pick_default_item(items.iloc[0:0], "Burger King") is None
+
+
+def test_two_items_that_look_the_same_stay_apart_in_the_dropdown():
+    options, _ = views.meal_item_options(SameLabelConn(), "McDonald's")
+    labels = [o["label"] for o in options]
+    assert len(labels) == 2 and len(set(labels)) == 2
+
+
+def test_no_item_yet_shows_nothing_rather_than_a_message():
+    assert text_of(views.meal_result(AppFakeConn(), "McDonald's", None, 70)) == ""
+
+
+def test_an_unknown_item_asks_for_a_pick():
+    assert "Pick a menu item" in text_of(views.meal_result(AppFakeConn(), "McDonald's", 999, 70))
+
+
+def test_names_with_markup_are_shown_as_text_not_parsed():
+    class Tricky(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            if "menu_item_id, i.item_name" in " ".join(sql.split()):
+                return pd.DataFrame({"menu_item_id": [3], "item_name": ["<b>Mac</b> & Cheese"], "calories": [600.0]})
+            return super().query(sql, params, ttl)
+
+    tree = views.meal_result(Tricky(), "McDonald's", 3, 70)
+    assert "<b>Mac</b> & Cheese" in text_of(tree)
+
+
+# ---- Compare chains ----------------------------------------------------------------------
+
+
+def test_compare_ranks_the_chains_and_shows_both_ends():
+    tree = views.compare_result(AppFakeConn(), "12020", 70)
+    text = text_of(tree)
+    assert "minutes of jogging" in text
+    assert "Highest" in text and "Lowest" in text
+    ys = list(figures(tree)[0].data[0].y)
+    assert ys[0] == "Hooters"  # the most minutes, on top
+    # 1,220 kcal at 70 kg and MET 7.5 is 139 minutes
+    assert list(figures(tree)[0].data[0].x)[0] == 139
+
+
+def test_compare_picks_the_activity_the_reader_chose():
+    soccer = list(figures(views.compare_result(AppFakeConn(), "15605", 70))[0].data[0].x)[0]
+    walking = list(figures(views.compare_result(AppFakeConn(), "17160", 70))[0].data[0].x)[0]
+    assert walking > soccer
+
+
+# ---- Explore -----------------------------------------------------------------------------
+
+
+def test_explore_gives_the_largest_meal_a_budget_can_burn():
+    tree = views.explore_result(AppFakeConn(), "jogging", "12020", 30, "All", 70)
+    assert "262 kcal" in text_of(tree)  # 7.5 x 70 x 30 / 60
+
+
+def test_explore_activity_options_start_on_jogging():
+    options, value = views.explore_activity_options(AppFakeConn(), "jogging")
+    assert value == "12020" and len(options) == 3
+
+
+def test_an_empty_search_gives_no_options():
+    assert views.explore_activity_options(AppFakeConn(), "   ") == ([], None)
+
+
+def test_explore_waits_for_the_activity_list_instead_of_complaining():
+    assert text_of(views.explore_result(AppFakeConn(), "jogging", None, 30, "All", 70)) == ""
+
+
+def test_explore_with_no_search_text_says_what_to_type():
+    assert "Type an activity" in text_of(views.explore_result(AppFakeConn(), "", None, 30, "All", 70))
+
+
+# ---- Data quality ------------------------------------------------------------------------
+
+
+def test_the_quality_tab_shows_the_verified_counts():
+    text = text_of(views.quality_result(AppFakeConn()))
+    for expected in ("35,816", "2,021", "10,153", "17.3%"):
+        assert expected in text
+
+
+def test_the_quality_chart_plots_the_usable_share_not_the_non_null_share():
+    fig = figures(views.quality_result(AppFakeConn()))[0]
+    assert list(fig.data[0].x) == [76.8, 83.4]  # pct_usable; pct_with_calories would be 79.1, 86.9
+
+
+def test_the_quality_tab_says_how_many_rows_record_zero_calories():
+    assert "1,576 item-years record exactly 0 kcal" in text_of(views.quality_result(AppFakeConn()))
+
+
+def test_the_quality_tab_names_the_starbucks_limitation():
+    text = text_of(views.quality_result(AppFakeConn()))
+    assert "Starbucks" in text and "3,849" in text and "655" in text
+
+
+# ---- charts ------------------------------------------------------------------------------
+
+
+def test_chart_axes_are_fixed_so_scrolling_never_zooms():
+    fig = views.bar_figure(
+        pd.DataFrame({"name": ["a", "b"], "n": [3, 5]}), "name", "n", "Minutes", height=100
+    )
+    assert fig.layout.xaxis.fixedrange is True and fig.layout.yaxis.fixedrange is True
+
+
+def test_decimal_values_from_the_database_are_plotted():
+    from decimal import Decimal
+
+    frame = pd.DataFrame({"name": ["a"], "n": [Decimal("76.8")]})
+    fig = views.bar_figure(frame, "name", "n", "x", height=100)
+    assert list(fig.data[0].x) == [76.8]
+
+
+def test_long_labels_are_wrapped_and_give_their_chart_more_height():
+    label = "Swimming, crawl, fast speed, ~75 yards/minute, vigorous effort"
+    assert "<br>" in views.wrap_label(label)
+    assert views.chart_height([label]) > views.chart_height(["Jogging"])
+
+
+# ---- when the database fails -------------------------------------------------------------
+
+
+def shown(tree) -> str:
+    return text_of(tree)
+
+
+def test_a_paused_database_never_shows_the_host_or_the_user():
+    # error_view takes what the connection raised, so raise it the way a paused project does
+    try:
+        views.meal_result(DownConn(), "McDonald's", 1, 70)
+    except Exception as exc:
+        tree = views.error_view("Meal", exc, DownConn())
+    text = shown(tree)
+    assert FAKE_HOST not in text and FAKE_USER not in text
+    assert "not responding" in text
+
+
+def test_refused_credentials_are_not_reported_as_an_unreachable_database():
+    try:
+        views.meal_result(BadPasswordConn(), "McDonald's", 1, 70)
+    except Exception as exc:
+        tree = views.error_view("Meal", exc, BadPasswordConn())
+    text = shown(tree)
+    assert "refused the username or the password" in text
+    assert "not responding" not in text
+    assert FAKE_HOST not in text and FAKE_USER not in text
+
+
+def test_a_cancelled_query_says_so_instead_of_blaming_the_network():
+    try:
+        views.meal_result(QueryTimeoutConn(), "McDonald's", 1, 70)
+    except Exception as exc:
+        tree = views.error_view("Meal", exc, QueryTimeoutConn())
+    text = shown(tree)
+    assert "took too long" in text and "not responding" not in text
+
+
+def test_a_whole_connection_string_in_the_password_is_recognised_without_showing_it():
+    class Engine:
+        class url:
+            password = "postgresql://dbowner:hunter2pw@realhost.example:5432/postgres"
+            username = "dbowner"
+            drivername = "postgresql"
+            port = 5432
+
+    class Conn:
+        engine = Engine()
+
+    exc = RuntimeError("FATAL: password authentication failed")
+    text = shown(views.error_view("Meal", exc, Conn()))
+    assert "holds a whole connection string" in text
+    # the message holds a generic example; the values that were really pasted must not appear
+    assert "hunter2pw" not in text and "realhost" not in text and "dbowner" not in text
+
+
+def test_one_failing_view_does_not_stop_the_others(monkeypatch):
+    monkeypatch.setattr(app_dash, "get_conn", lambda: SlowQueryErrorConn())
+    broken = app_dash.safe("Compare chains", views.compare_result, "12020", 70)
+    fine = app_dash.safe("Data quality", views.quality_result)
+    assert "could not be loaded" in shown(broken)
+    assert "35,816" in shown(fine)
+
+
+def test_missing_settings_name_the_fix(monkeypatch):
+    from dash_data import SettingsMissing
+
+    def no_settings():
+        raise SettingsMissing()
+
+    monkeypatch.setattr(app_dash, "get_conn", no_settings)
+    text = shown(app_dash.safe("Meal", views.meal_controls))
+    assert "DB_HOST" in text and "five separate values" in text
+
+
+# ---- the callbacks, through Flask ---------------------------------------------------------
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.setattr(app_dash, "get_conn", lambda: AppFakeConn())
+    app_dash.app.server.config["TESTING"] = True
+    return app_dash.app.server.test_client()
+
+
+def call(client, output, inputs, state=None):
+    """What the browser sends when a component changes, and what comes back."""
+    out_id, out_prop = output.split(".")
+    body = {
+        "output": output,
+        "outputs": {"id": out_id, "property": out_prop},
+        "inputs": [{"id": i.split(".")[0], "property": i.split(".")[1], "value": v} for i, v in inputs],
+        "state": [{"id": s.split(".")[0], "property": s.split(".")[1], "value": v} for s, v in (state or [])],
+        "changedPropIds": [inputs[0][0]],
+    }
+    response = client.post("/_dash-update-component", json=body)
+    assert response.status_code == 200, response.get_data(as_text=True)[:300]
+    return json.dumps(response.get_json())
+
+
+def test_the_page_loads(client):
+    assert client.get("/").status_code == 200
+    layout = client.get("/_dash-layout").get_data(as_text=True)
+    assert "Menu to Movement" in layout and "Your body" in layout
+
+
+def test_selecting_the_quality_tab_renders_it(client):
+    body = call(client, "tab-body.children", [("tabs.active_tab", "quality")])
+    assert "35,816" in body
+
+
+def test_selecting_the_meal_tab_renders_its_controls(client):
+    body = call(client, "tab-body.children", [("tabs.active_tab", "meal")])
+    assert "meal-restaurant" in body and "meal-item" in body
+
+
+def test_choosing_a_restaurant_fills_the_item_dropdown(client):
+    # two outputs on one callback use Dash's multi-output form
+    payload = {
+        "output": "..meal-item.options...meal-item.value..",
+        "outputs": [{"id": "meal-item", "property": "options"}, {"id": "meal-item", "property": "value"}],
+        "inputs": [{"id": "meal-restaurant", "property": "value", "value": "McDonald's"}],
+        "changedPropIds": ["meal-restaurant.value"],
+    }
+    response = client.post("/_dash-update-component", json=payload)
+    assert response.status_code == 200
+    out = json.dumps(response.get_json())
+    assert "Big Mac (540 kcal)" in out
+
+
+def test_moving_the_weight_slider_updates_the_meal_cards(client):
+    body = call(
+        client,
+        "meal-result.children",
+        [("meal-item.value", 1), ("weight.value", 40), ("meal-extra.value", "")],
+        state=[("meal-restaurant.value", "McDonald's")],
+    )
+    assert "108" in body  # jogging at 40 kg

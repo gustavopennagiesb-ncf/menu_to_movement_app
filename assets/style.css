@@ -1,0 +1,149 @@
+/* Menu to Movement: the whole look of the Dash app.
+   Colours are the same as in dash_views.py (a Plotly figure cannot read this file), so change
+   them in both places. No colour is written twice inside this file: use the variables. */
+
+:root {
+  --accent: #C2410C;
+  --accent-soft: #FFF1E8;
+  --ink: #1C1917;
+  --muted: #78716C;
+  --line: #E8E0DA;
+  --page: #FAF6F3;
+  --surface: #FFFFFF;
+  --radius: 14px;
+  --radius-sm: 10px;
+}
+
+/* Dash colours its dropdowns, sliders and buttons from these variables, so one block restyles
+   them all. `html:root` outranks the `:root` the component stylesheet uses. */
+html:root {
+  --Dash-Fill-Interactive-Strong: var(--accent);
+  --Dash-Fill-Interactive-Weak: var(--accent-soft);
+  --Dash-Fill-Primary-Hover: rgba(194, 65, 12, 0.06);
+  --Dash-Fill-Primary-Active: rgba(194, 65, 12, 0.12);
+  --Dash-Stroke-Strong: #A8A29E;
+  --Dash-Stroke-Weak: var(--line);
+  --Dash-Text-Primary: var(--ink);
+  --Dash-Text-Strong: var(--ink);
+  --Dash-Text-Weak: var(--muted);
+}
+
+html, body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- page frame ---- */
+
+.m2m-shell { max-width: 1120px; margin: 0 auto; padding: 32px 20px 64px; }
+
+.m2m-header {
+  display: flex; flex-wrap: wrap; align-items: flex-end;
+  justify-content: space-between; gap: 12px 24px; margin-bottom: 24px;
+}
+.m2m-title { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; margin: 0; }
+.m2m-sub { color: var(--muted); margin: 4px 0 0; }
+.m2m-formula {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.82rem;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
+  padding: 8px 14px; color: var(--ink);
+}
+
+.m2m-layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 860px) { .m2m-layout { grid-template-columns: 1fr; } }
+
+.m2m-panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; }
+.m2m-side { position: sticky; top: 20px; }
+@media (max-width: 860px) { .m2m-side { position: static; } }
+.m2m-main { min-width: 0; }
+.m2m-body { padding-top: 22px; }
+
+.m2m-h2 { font-size: 1rem; font-weight: 600; margin: 0 0 14px; }
+.m2m-h3 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.01em; margin: 26px 0 12px; }
+.m2m-h4 { font-size: 0.9rem; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
+.m2m-caption { color: var(--muted); font-size: 0.85rem; margin: 10px 0 0; }
+
+/* ---- weight ---- */
+
+.m2m-readout { margin-bottom: 6px; color: var(--muted); }
+.m2m-readout-number { font-size: 2rem; font-weight: 700; color: var(--ink); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+
+/* ---- tabs ---- */
+
+.nav-tabs { border-bottom: 1px solid var(--line); gap: 4px; flex-wrap: nowrap; overflow-x: auto; }
+.nav-tabs .nav-link {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  color: var(--muted); font-weight: 500; padding: 10px 14px; margin-bottom: -1px; white-space: nowrap;
+}
+.nav-tabs .nav-link:hover { color: var(--ink); border-bottom-color: var(--line); }
+.nav-tabs .nav-link.active { color: var(--accent); background: transparent; border-bottom-color: var(--accent); }
+
+/* ---- form controls ---- */
+
+.m2m-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.m2m-field-label { font-size: 0.82rem; font-weight: 500; color: var(--muted); margin: 0; }
+.m2m-row-1, .m2m-row-2, .m2m-row-3 { display: grid; gap: 16px 20px; margin-bottom: 16px; }
+.m2m-row-1 { grid-template-columns: minmax(0, 1fr); }
+.m2m-row-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.m2m-row-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .m2m-row-2, .m2m-row-3 { grid-template-columns: minmax(0, 1fr); } }
+.m2m-extra { margin-top: 22px; max-width: 520px; }
+
+.m2m-input {
+  width: 100%; height: 38px; padding: 0 12px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); font: inherit;
+}
+.m2m-input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.m2m-input::placeholder { color: #A8A29E; }
+
+.dash-dropdown-trigger { border-radius: var(--radius-sm); font-family: inherit; min-height: 38px; }
+.dash-dropdown-trigger:focus-visible, .dash-slider-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---- hero and cards ---- */
+
+.m2m-hero {
+  background: var(--accent-soft); border: 1px solid #F8D5C0; border-radius: var(--radius);
+  padding: 20px 24px; margin: 4px 0 6px;
+}
+.m2m-kicker { color: var(--muted); font-size: 0.85rem; font-weight: 500; }
+.m2m-hero-title { font-size: 1.65rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin: 2px 0 12px; }
+.m2m-pill {
+  display: inline-block; background: var(--surface); color: var(--accent); border: 1px solid #F8D5C0;
+  border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+
+.m2m-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
+.m2m-cards-one { grid-template-columns: minmax(0, 340px); margin: 6px 0 22px; }
+.m2m-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; min-width: 0;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+}
+.m2m-card-label { font-size: 0.85rem; color: var(--muted); font-weight: 500; }
+.m2m-card-value { font-size: 1.9rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.m2m-card-unit { font-size: 0.95rem; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.m2m-card-hint { font-size: 0.78rem; color: var(--muted); margin-top: 6px; line-height: 1.35; }
+.m2m-result .m2m-card-number { color: var(--accent); }
+
+/* ---- charts and tables ---- */
+
+.m2m-graph { margin-top: 4px; margin-bottom: 18px; }
+.m2m-table-wrap { overflow-x: auto; }
+.m2m-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.m2m-table th { white-space: nowrap; text-align: left; font-weight: 600; color: var(--muted); padding: 8px 10px; background: var(--page); border-bottom: 1px solid var(--line); }
+.m2m-table td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.m2m-table .m2m-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.m2m-markdown { margin-top: 18px; }
+.m2m-markdown ul { padding-left: 1.1rem; color: var(--ink); }
+.m2m-markdown p { margin-bottom: 4px; }
+.m2m-note { background: var(--page); border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin-top: 16px; font-size: 0.9rem; }
+
+/* ---- messages ---- */
+
+.m2m-alert { border-radius: var(--radius-sm); }
+.m2m-alert-text { margin: 0 0 6px; }
+.m2m-alert-detail { margin: 0 0 6px; font-size: 0.82rem; opacity: 0.85; }
