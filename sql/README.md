@@ -10,6 +10,10 @@ Run order in the Supabase SQL Editor:
 5. `07_advanced_queries.sql` - indexes with EXPLAIN before/after, the materialized view `mv_meal_minutes`,
    LATERAL and other analysis queries (results: `docs/advanced_sql_results.md`). Adds indexes and one
    materialized view; changes no table and no row
+6. `08_user_food.sql` - one new table, `user_food`, for foods readers type in from a label and choose to share.
+   Rows land as `pending` and show only after the owner approves them (the review statements are at the end of
+   the file). Touches no existing table or row. Needed only by the Dash app's "share this food" box; the app
+   works without it (the shared list is simply empty)
 
 `03`, `04` and `05` were copied from the team's project context doc (Appendices B, C and D), which holds the
 versions verified on Supabase. Two changes were made on the way, both needed by the app:

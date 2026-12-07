@@ -161,6 +161,29 @@ class SqlConnection:
         return frame.copy()
 
 
+def _write(self, sql: str, params: dict | None = None) -> list:
+    """Run one INSERT/UPDATE in its own transaction and return the rows it RETURNs (if any).
+    The cache is cleared, because a list read a moment ago may now be out of date. Credentials
+    are refused the same way as for `query`."""
+    with self._lock:
+        if self._refused is not None:
+            raise self._refused
+    try:
+        with self.engine.begin() as raw:
+            result = raw.execute(text(sql), params or {})
+            rows = [tuple(r) for r in result.fetchall()] if result.returns_rows else []
+    except Exception as exc:
+        if is_auth_error(exc) or is_blocked_after_failures(exc):
+            with self._lock:
+                self._refused = exc
+        raise
+    with self._lock:
+        self._cache.clear()
+    return rows
+
+
+SqlConnection.write = _write
+
 _conn: SqlConnection | None = None
 _conn_lock = threading.Lock()
 

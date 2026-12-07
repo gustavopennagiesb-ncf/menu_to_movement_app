@@ -16,6 +16,8 @@ from dash import ALL, Dash, Input, Output, State, callback, ctx, dcc, html, no_u
 from dash.exceptions import PreventUpdate
 
 import dash_views as views
+import pandas as pd
+import queries as q
 from dash_data import get_conn
 
 log = logging.getLogger(__name__)
@@ -84,6 +86,49 @@ def add_custom_food(foods, name, calories, sodium, total_fat, dietary_fiber, pro
     label = (name or "").strip()[:NAME_LENGTH] or "My food"
     foods.append({"id": new_id, "name": label, "calories": calories, "sugar": None, **nutrients})
     return foods, new_id, None
+
+
+SHARE_MESSAGES = {
+    "saved": "Sent for review: it shows in the shared list once the owner approves it.",
+    "duplicate": "Someone already shared this food, so it was not sent again.",
+    "busy": "Too many foods were shared this hour, so this one was not sent. It is still in your order.",
+}
+
+
+def share_food(food) -> str:
+    """Send one typed-in food for review. Never raises, and never shows the database's error:
+    the food is already in the reader's order either way."""
+    try:
+        return SHARE_MESSAGES[q.save_user_food(get_conn(), food)]
+    except Exception:
+        log.exception("could not save a shared food")
+        return "It could not be shared right now, but it is still in your order."
+
+
+def add_saved_food(tray, foods, saved_id):
+    """Put an approved shared food in the order, as one of the reader's own foods."""
+    if saved_id is None:
+        return no_update, no_update, "Choose a saved food first."
+    if len(tray or []) >= MAX_TRAY:
+        return no_update, no_update, f"Your order is full ({MAX_TRAY} items). Remove one first."
+    try:
+        row = q.saved_food(get_conn(), saved_id)
+    except Exception:
+        log.exception("could not read a shared food")
+        return no_update, no_update, "The shared foods could not be read right now."
+    if row.empty:
+        return no_update, no_update, "That food is no longer in the shared list."
+    r = row.iloc[0]
+
+    def value(name):
+        return None if pd.isna(r[name]) else float(r[name])
+
+    foods, new_id, problem = add_custom_food(
+        foods, r["food_name"], r["calories"], value("sodium"), value("total_fat"), value("dietary_fiber"), value("protein")
+    )
+    if new_id is None:
+        return no_update, no_update, problem
+    return next_tray(tray, "add", new_id), foods, f"Added {foods[-1]['name']} to your order."
 
 
 def safe(label: str, build, *args):
@@ -248,6 +293,7 @@ def meal_result(item_id, weight, extra, picked, restaurant):
     Input("add-to-tray", "n_clicks"),
     Input("clear-tray", "n_clicks"),
     Input("add-custom", "n_clicks"),
+    Input("add-saved", "n_clicks"),
     Input({"type": "tray-remove", "index": ALL}, "n_clicks"),
     State("meal-item", "value"),
     State("tray", "data"),
@@ -258,9 +304,12 @@ def meal_result(item_id, weight, extra, picked, restaurant):
     State("custom-fat", "value"),
     State("custom-fiber", "value"),
     State("custom-protein", "value"),
+    State("custom-share", "value"),
+    State("saved-food", "value"),
     prevent_initial_call=True,
 )
-def change_tray(add, clear, add_own, removes, item_id, tray, foods, name, calories, sodium, fat, fiber, protein):
+def change_tray(add, clear, add_own, add_saved, removes, item_id, tray, foods, name, calories, sodium, fat, fiber,
+                protein, share, saved_id):
     # A button that was only just drawn reports no clicks: that is not a click.
     if not ctx.triggered or not ctx.triggered[0]["value"]:
         raise PreventUpdate
@@ -275,7 +324,12 @@ def change_tray(add, clear, add_own, removes, item_id, tray, foods, name, calori
             return no_update, no_update, problem
         if len(tray or []) >= MAX_TRAY:
             return no_update, no_update, f"Your order is full ({MAX_TRAY} items). Remove one first."
-        return next_tray(tray, "add", new_id), foods, f"Added {foods[-1]['name']} to your order."
+        message = f"Added {foods[-1]['name']} to your order."
+        if share:
+            message += " " + share_food(foods[-1])
+        return next_tray(tray, "add", new_id), foods, message
+    if trigger == "add-saved":
+        return add_saved_food(tray, foods, saved_id)
     return next_tray(tray, trigger["index"]), no_update, no_update
 
 

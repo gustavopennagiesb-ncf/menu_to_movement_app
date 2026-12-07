@@ -51,9 +51,9 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
 ## 2026-12-07: own foods, and a bolder look (Dash app, branch `dash-port`)
 
 - **Own foods (Meal tab):** "Ate something that is not on the menu?" lets the reader type a food from its label (name, calories, and optional sodium, fat, fiber, protein). It joins the order like a menu item and counts in minutes and nutrients. A blank nutrient is not counted as zero. It lives only in the browser session (`custom-foods` store, negative ids); **nothing is written to the database.**
-- **Decision pending for the team (CLAUDE.md rule 3):** saving own foods to the database would need a new table (for example `user_food`, never inside `menu_item`), a write credential in the hosted app, and a gate against public abuse (Row Level Security is still open). Not built.
+- **Sharing an own food (built, waiting for the owner to run the SQL):** a tick box sends the typed food for review into a new table `user_food` (`sql/08_user_food.sql`: separate from `menu_item`, CHECK limits, unique per name+calories, RLS on with no policy). It starts `pending` and is shown to nobody until the owner approves it with one `update`. The app lists only `approved` rows ("Foods shared by others") and refuses more than 30 submissions an hour in total. The app cannot approve its own rows. **Not yet run on Supabase and not tested against real PostgreSQL** (there is none locally): run `08`, then approve a test row and check the picker. The team must hear about this before the final submission (CLAUDE.md rule 3); the app still uses the existing database role, and the optional read-mostly role is described at the end of `08`.
 - **Look:** dark header, weight bar on top, big-number result panel in the Meal tab.
-- Tests: 184 pass.
+- Tests: 193 pass.
 
 ## 2026-12-06: visual redesign of the app (Bruno's slice)
 

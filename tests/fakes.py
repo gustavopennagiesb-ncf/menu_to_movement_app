@@ -26,9 +26,27 @@ class RecordingConn:
 class AppFakeConn:
     """Returns small realistic frames, chosen by what the SQL asks for."""
 
+    saved = [  # what the owner approved: user_food rows with status 'approved'
+        (7, "Monster Energy", 210.0, 370.0, 0.0, 0.0, 0.0),
+        (9, "Mystery bar", 190.0, None, 8.0, None, 5.0),
+    ]
+    writes = []  # every write the app sends: (sql, params)
+    write_answer = [(11,)]  # what an insert returns: one id, or nothing when it was refused
+    duplicate = False
+
+    def write(self, sql, params=None):
+        self.writes.append((sql, params or {}))
+        return list(self.write_answer)
+
     def query(self, sql, params=None, ttl=None):
         params = params or {}
         flat_sql = " ".join(sql.split())
+        if "from user_food" in flat_sql:
+            cols = ["user_food_id", "food_name", "calories", "sodium", "total_fat", "dietary_fiber", "protein"]
+            if "limit 1" in flat_sql:  # the duplicate check
+                return pd.DataFrame({"found": [1]}) if self.duplicate else pd.DataFrame({"found": []})
+            rows = [r for r in self.saved if "user_food_id = :id" not in flat_sql or r[0] == params.get("id")]
+            return pd.DataFrame(rows, columns=cols)
         if "with pairs as" in flat_sql:
             if "filter (where delta = 0)" in flat_sql:
                 return pd.DataFrame([{"pairs": 13577, "unchanged": 8553, "up": 2494, "down": 2530,

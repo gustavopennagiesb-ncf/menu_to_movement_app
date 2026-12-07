@@ -369,9 +369,19 @@ def pick_default_item(items: pd.DataFrame, restaurant: str):
     return int(items.iloc[0]["menu_item_id"])
 
 
-def own_food_form() -> html.Details:
-    """Something eaten that is not on a menu: type the label in. It joins the order like any
-    item and stays in this browser session; nothing is written to the database."""
+def own_food_form(conn=None) -> html.Details:
+    """Something eaten that is not on a menu: type the label in, or pick a food an earlier
+    reader shared (after the owner approved it). It joins the order like any item. Typed foods
+    stay in this browser session unless the reader ticks "share", which sends them for review."""
+    saved = []
+    if conn is not None:
+        try:
+            saved = [
+                {"label": f"{r['food_name']} ({r['calories']:,.0f} kcal)", "value": int(r["user_food_id"])}
+                for _, r in q.list_saved_foods(conn).iterrows()
+            ]
+        except Exception:  # the form must still work, typed in by hand, when the list is unavailable
+            saved = []
 
     def number(field_id: str, label: str, unit: str, required: bool = False):
         return field(
@@ -386,6 +396,20 @@ def own_food_form() -> html.Details:
             html.Summary("Ate something that is not on the menu? Add it from its label", className="m2m-summary"),
             html.Div(
                 [
+                    html.Div(
+                        [
+                            field(
+                                "Foods shared by others",
+                                dcc.Dropdown(id="saved-food", options=saved, value=None, clearable=True,
+                                             placeholder="Choose a saved food" if saved else "None saved yet"),
+                                "saved-food",
+                            ),
+                            dbc.Button("Add saved food", id="add-saved", color="secondary", outline=True,
+                                       className="m2m-btn-quiet"),
+                        ],
+                        className="m2m-saved-row",
+                    ),
+                    html.Hr(className="m2m-rule"),
                     html.Div(
                         [
                             field("Name", dcc.Input(id="custom-name", type="text", maxLength=60,
@@ -403,6 +427,13 @@ def own_food_form() -> html.Details:
                         ],
                         className="m2m-row-4",
                     ),
+                    dcc.Checklist(
+                        id="custom-share",
+                        options=[{"label": " Also share this food with others (the owner checks it first)", "value": "share"}],
+                        value=[],
+                        className="m2m-check",
+                        inputClassName="m2m-check-input",
+                    ),
                     html.Div(
                         [
                             dbc.Button(
@@ -414,7 +445,8 @@ def own_food_form() -> html.Details:
                         className="m2m-actions",
                     ),
                     caption("Calories are required. A nutrient you leave blank is not counted as zero. "
-                            "This food stays in your browser session and is not saved to the database."),
+                            "Unless you tick the box, this food stays in your browser session and is not saved to the database. "
+                    "Shared foods wait for review and appear in the list above once approved."),
                 ],
                 className="m2m-details-body",
             ),
@@ -467,7 +499,7 @@ def meal_controls(conn) -> html.Div:
                 ],
                 className="m2m-actions",
             ),
-            own_food_form(),
+            own_food_form(conn),
             dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
             dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
             activity_group_controls(conn),

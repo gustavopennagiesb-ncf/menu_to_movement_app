@@ -5,6 +5,7 @@ component tree it returns. A few go through Flask's test client instead, to prov
 callbacks are wired to the right inputs and outputs, which no call to a view can show.
 """
 
+import inspect
 import json
 from pathlib import Path
 
@@ -15,6 +16,7 @@ from dash.development.base_component import Component
 
 import app_dash
 import dash_views as views
+import queries as q
 from tests.fakes import (
     AppFakeConn,
     BadPasswordConn,
@@ -688,3 +690,82 @@ def test_an_own_food_without_a_name_gets_a_plain_one_and_long_names_are_cut():
 
 def test_the_tray_can_remove_an_own_food():
     assert app_dash.next_tray([-1, 4], -1) == [4]
+
+
+# ---- saving an own food for review ---------------------------------------------------------
+
+
+def test_a_shared_food_is_sent_as_pending_with_bound_values_and_a_cap():
+    conn = AppFakeConn()
+    conn.writes.clear()
+    assert q.save_user_food(conn, {"name": "Monster'); drop table x;--", "calories": 210, "sodium": 370}) == "saved"
+    sql, params = conn.writes[0]
+    assert "insert into user_food" in sql and ":name" in sql and "drop table" not in sql
+    assert params["name"].startswith("Monster") and params["cap"] == q.SAVED_PER_HOUR
+    assert "status" not in sql  # the table default is 'pending'; the app cannot approve its own rows
+
+
+def test_the_same_food_twice_is_not_saved_again():
+    conn = AppFakeConn()
+    conn.writes.clear()
+    conn.duplicate = True
+    assert q.save_user_food(conn, {"name": "monster", "calories": 210}) == "duplicate"
+    assert conn.writes == []
+
+
+def test_an_insert_that_returns_nothing_means_the_hourly_cap_was_reached():
+    conn = AppFakeConn()
+    conn.write_answer = []
+    assert q.save_user_food(conn, {"name": "x", "calories": 5}) == "busy"
+
+
+def test_only_approved_foods_are_listed_and_a_pending_one_cannot_be_fetched_by_id():
+    assert "status = 'approved'" in " ".join(inspect.getsource(q.list_saved_foods).split())
+    assert "status = 'approved'" in " ".join(inspect.getsource(q.saved_food).split())
+
+
+def test_the_saved_foods_picker_lists_approved_foods_with_their_calories():
+    form = text_of(views.own_food_form(AppFakeConn()))
+    assert "Monster Energy (210 kcal)" in form or any(
+        o["label"] == "Monster Energy (210 kcal)" for n in walk(views.own_food_form(AppFakeConn()))
+        for o in (getattr(n, "options", None) or []) if isinstance(o, dict)
+    )
+
+
+def test_the_form_still_draws_when_the_saved_list_cannot_be_read():
+    form = views.own_food_form(DownConn())
+    assert "add-custom" in {getattr(n, "id", None) for n in walk(form)}
+
+
+def test_sharing_reports_what_happened_and_never_shows_a_database_error(monkeypatch):
+    conn = AppFakeConn()
+    monkeypatch.setattr(app_dash, "get_conn", lambda: conn)
+    food = {"name": "Monster", "calories": 210}
+    assert "Sent for review" in app_dash.share_food(food)
+    conn.duplicate = True
+    assert "already shared" in app_dash.share_food(food)
+    conn.duplicate = False
+    conn.write_answer = []
+    assert "Too many" in app_dash.share_food(food)
+
+    monkeypatch.setattr(app_dash, "get_conn", lambda: DownConn())
+    message = app_dash.share_food(food)
+    assert "still in your order" in message and FAKE_HOST not in message and FAKE_USER not in message
+
+
+def test_adding_a_saved_food_puts_it_in_the_order_as_an_own_food(monkeypatch):
+    monkeypatch.setattr(app_dash, "get_conn", lambda: AppFakeConn())
+    tray, foods, message = app_dash.add_saved_food([1], [], 7)
+    assert tray == [1, -1] and foods[0]["name"] == "Monster Energy" and foods[0]["calories"] == 210
+    assert "Added Monster Energy" in message
+    # a food with blanks keeps them blank
+    _, foods, _ = app_dash.add_saved_food([], [], 9)
+    assert foods[0]["sodium"] is None and foods[0]["total_fat"] == 8
+    assert app_dash.add_saved_food([], [], None)[2] == "Choose a saved food first."
+
+
+def test_a_saved_food_that_is_gone_or_unreadable_says_so(monkeypatch):
+    monkeypatch.setattr(app_dash, "get_conn", lambda: AppFakeConn())
+    assert "no longer" in app_dash.add_saved_food([], [], 12345)[2]
+    monkeypatch.setattr(app_dash, "get_conn", lambda: DownConn())
+    assert "could not be read" in app_dash.add_saved_food([], [], 7)[2]

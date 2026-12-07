@@ -311,3 +311,72 @@ limit :lim""",
         params=_pair_params(lim=limit),
         ttl=TTL,
     )
+
+
+# ---- foods readers typed in and chose to share (sql/08_user_food.sql) --------------------
+
+SAVED_PER_HOUR = 30  # new submissions allowed in an hour, in total: a public page must not fill the table
+SAVED_COLUMNS = "user_food_id, food_name, calories, sodium, total_fat, dietary_fiber, protein"
+
+
+def list_saved_foods(conn) -> pd.DataFrame:
+    """Foods the owner approved. Pending and rejected rows are never shown."""
+    return conn.query(
+        f"""
+    select {SAVED_COLUMNS}
+    from user_food
+    where status = 'approved'
+    order by food_name
+    limit 200""",
+        ttl=60,
+    )
+
+
+def saved_food(conn, food_id) -> pd.DataFrame:
+    """One approved food by id: the status is checked again, so an id cannot be guessed."""
+    return conn.query(
+        f"""
+    select {SAVED_COLUMNS}
+    from user_food
+    where user_food_id = :id and status = 'approved'""",
+        params={"id": int(food_id)},
+        ttl=60,
+    )
+
+
+def save_user_food(conn, food: dict) -> str:
+    """Send one typed-in food for review. Returns "saved", "duplicate" or "busy".
+
+    It lands as pending and nobody sees it until the owner approves it. `busy` means the hourly
+    cap was reached. Every value is a bound parameter; the table's own CHECKs refuse bad values."""
+    params = {
+        "name": food["name"],
+        "calories": float(food["calories"]),
+        "sodium": food.get("sodium"),
+        "total_fat": food.get("total_fat"),
+        "dietary_fiber": food.get("dietary_fiber"),
+        "protein": food.get("protein"),
+        "cap": SAVED_PER_HOUR,
+    }
+    seen = conn.query(
+        """
+    select 1 as found
+    from user_food
+    where lower(btrim(food_name)) = lower(btrim(cast(:name as text))) and calories = cast(:calories as numeric)
+    limit 1""",
+        params={"name": params["name"], "calories": params["calories"]},
+        ttl=0,
+    )
+    if not seen.empty:
+        return "duplicate"
+    rows = conn.write(
+        """
+    insert into user_food (food_name, calories, sodium, total_fat, dietary_fiber, protein)
+    select cast(:name as text), cast(:calories as numeric), cast(:sodium as numeric), cast(:total_fat as numeric),
+           cast(:dietary_fiber as numeric), cast(:protein as numeric)
+    where (select count(*) from user_food where submitted_at > now() - interval '1 hour') < cast(:cap as integer)
+    on conflict do nothing
+    returning user_food_id""",
+        params,
+    )
+    return "saved" if rows else "busy"
