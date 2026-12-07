@@ -1,6 +1,6 @@
 # Video script: Menu to Movement
 
-Written Dec 6, 2026. Target length **7 minutes**, built so it can be cut to 5 by dropping
+Written Dec 6, 2026, updated Dec 7 for the Dash app. Target length **7 minutes**, built so it can be cut to 5 by dropping
 sections 5 and 6. **Check the course guide for the required length and format before recording**
 — nothing in our notes records it.
 
@@ -23,7 +23,12 @@ point of the project.
 > Every number on this screen comes from a live query against a PostgreSQL database on Supabase.
 > Nothing here is hard-coded.
 
-**Do:** drag the weight slider. Let the cards change on camera.
+**Do:** drag the weight slider. Let the cards change on camera. Scroll to "The same meal in other
+activities": the four cards are sorted shortest first, and each shows its intensity (Vigorous,
+Moderate) and its MET value.
+
+> Soccer at the top costs the fewest minutes because it burns the most per minute. The tag on
+> each card says how hard that activity is, and the MET guide at the bottom explains the scale.
 
 ---
 
@@ -83,10 +88,11 @@ MET values are constrained between 0 and 30.
 
 ## 4. Derived information (3:45–5:00)
 
-**Show:** the app, moving through the tabs.
+**Show:** the app. Click Add to my order on the Big Mac, then add a second item from another chain.
 
 > The formula is simple: minutes equal calories divided by MET times weight in kilos, times 60.
-> What makes it useful is the data behind it.
+> What makes it useful is the data behind it. Add two meals and the order overview totals them:
+> calories, minutes for the four activities, walking distance, and the nutrients we have.
 
 **Compare chains tab:**
 
@@ -97,6 +103,11 @@ MET values are constrained between 0 and 30.
 
 > And the reverse question. If I have 30 minutes to jog, what can I eat? The app computes the
 > calorie ceiling and lists the meals that fit, closest to the budget first.
+
+**What changed tab (10 seconds):**
+
+> Between 2017 and 2018, 94 items changed their serving size. This tab shows which ones, so a
+> reader does not compare a meal with a different portion of itself.
 
 **Data quality tab:**
 
