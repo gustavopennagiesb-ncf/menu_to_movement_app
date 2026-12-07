@@ -504,3 +504,82 @@ def test_a_very_long_activity_name_is_cut_in_the_list_but_whole_on_hover():
     option = views.group_activity_options(Long(), "dancing")[0]
     assert len(option["label"]) < 90 and option["label"].count("...") == 1
     assert option["title"].startswith("ballroom dance, waltz") and len(option["title"]) > 200
+
+
+# ---- What changed -----------------------------------------------------------------------
+
+
+def test_what_changed_shows_the_counts_from_the_database():
+    text = text_of(views.changed_result(AppFakeConn()))
+    for number in ("13,577", "8,553", "2,494", "2,530", "2,105"):
+        assert number in text
+    assert "94 pairs" in text
+
+
+def test_the_chain_chart_has_up_and_down_bars_and_a_fixed_signed_axis():
+    fig = figures(views.changed_result(AppFakeConn()))[0]
+    xs = list(fig.data[0].x)
+    assert min(xs) < 0 < max(xs)
+    assert len(xs) == 2 * views.CHAINS_SHOWN  # the ten that fell most and the ten that rose most
+    assert fig.layout.xaxis.fixedrange and fig.layout.yaxis.fixedrange
+    assert fig.layout.xaxis.range[0] < min(xs) and fig.layout.xaxis.range[1] > max(xs)
+    colors = list(fig.data[0].marker.color)
+    assert colors[0] != colors[-1]  # down and up are told apart
+    assert "(30 items)" in " ".join(fig.data[0].y)
+
+
+def test_a_chain_in_the_middle_is_not_drawn_but_the_extremes_are():
+    labels = " ".join(figures(views.changed_result(AppFakeConn()))[0].data[0].y)
+    assert "Chain 00" in labels and "Chain 24" in labels and "Chain 12" not in labels
+
+
+def test_the_tables_show_both_years_and_the_removed_pairs_are_listed_openly():
+    text = text_of(views.changed_result(AppFakeConn()))
+    assert "2017 kcal" in text and "2018 kcal" in text and "Change (kcal)" in text
+    assert "Famous Dave's" in text and "-1,175" in text
+    assert "3 Meat Treat Pizza" in text and "Oreo Blizzard Cake" in text  # inside the details
+
+
+def test_the_four_judgement_calls_are_written_on_the_page():
+    text = text_of(views.changed_result(AppFakeConn()))
+    assert "at least 3 times" in text and "at least 50 kcal" in text
+    assert "20 comparable items" in text and "Starbucks" in text
+
+
+def test_what_changed_says_so_when_no_item_has_both_years():
+    class Nothing(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            if "filter (where delta = 0)" in " ".join(sql.split()):
+                return pd.DataFrame([{"pairs": 0, "unchanged": 0, "up": 0, "down": 0,
+                                      "moved": 0, "size_changes": 0, "moved_kept": 0}])
+            return super().query(sql, params, ttl)
+
+    assert "nothing to compare" in text_of(views.changed_result(Nothing()))
+
+
+def test_what_changed_copes_with_no_chain_reaching_the_minimum():
+    class NoChains(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            if "group by restaurant_name" in " ".join(sql.split()) and "with pairs as" in sql:
+                return pd.DataFrame(columns=["restaurant_name", "items", "avg_delta"])
+            return super().query(sql, params, ttl)
+
+    text = text_of(views.changed_result(NoChains()))
+    assert "No chain has 20 or more comparable items" in text and "13,577" in text
+
+
+def test_what_changed_text_from_the_database_is_shown_as_text():
+    class Tricky(AppFakeConn):
+        def query(self, sql, params=None, ttl=None):
+            frame = super().query(sql, params, ttl)
+            if "item_name" in frame.columns and "kcal_2017" in frame.columns:
+                frame["item_name"] = "<script>x</script>"
+            return frame
+
+    assert "<script>x</script>" in text_of(views.changed_result(Tricky()))
+
+
+def test_the_what_changed_tab_exists_and_renders_through_the_app(client):
+    assert ("changed", "What changed") in views.TABS
+    body = call(client, "tab-body.children", [("tabs.active_tab", "changed")])
+    assert "13,577" in body and "Four judgement calls" in body

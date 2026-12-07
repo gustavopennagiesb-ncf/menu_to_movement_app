@@ -132,3 +132,76 @@ def test_activity_groups_and_their_activities_are_bound_and_cached():
     assert conn.last["params"] == {"heading": "bicycling'; drop table activity; --"}
     assert "drop table" not in conn.last["sql"]
     assert conn.last["ttl"] == q.TTL
+
+
+# ---- what changed: the rule, run on a small SQLite database -----------------------------
+
+import pandas as pd
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.pool import StaticPool
+
+import dash_data
+
+
+@pytest.fixture
+def two_years():
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    pd.DataFrame({"restaurant_id": [1, 2, 3], "restaurant_name": ["Pizza Co", "Grill", "Starbucks"]}).to_sql(
+        "restaurant", engine, index=False)
+    ids = list(range(1, 9))
+    pd.DataFrame(
+        {
+            "menu_item_id": ids,
+            "restaurant_id": [1, 2, 2, 2, 2, 2, 3, 2],
+            "is_meal": [1, 1, 1, 1, 1, 1, 1, 0],
+        }
+    ).to_sql("menu_item", engine, index=False)
+    rows = [  # (item, year, name, calories)
+        (1, 2017, "Pizza", 2680), (1, 2018, "Pizza", 330),     # a whole pizza became a slice
+        (2, 2017, "Burger", 800), (2, 2018, "Burger", 700),    # moved 100, kept
+        (3, 2017, "Fries", 400), (3, 2018, "Fries", 400),      # unchanged
+        (4, 2017, "Salad", 300), (4, 2018, "Salad", 320),      # moved 20, kept, under 50
+        (5, 2017, "Wrap", None), (5, 2018, "Wrap", 500),       # no 2017 calories: no pair
+        (6, 2017, "Soup", 0), (6, 2018, "Soup", 150),          # zero kcal is not a value: no pair
+        (7, 2017, "Latte", 200), (7, 2018, "Latte", 220),      # Starbucks: excluded
+        (8, 2017, "Topping", 100), (8, 2018, "Topping", 90),   # not a meal: excluded
+    ]
+    pd.DataFrame(rows, columns=["menu_item_id", "year", "item_name", "calories"]).to_sql(
+        "item_year", engine, index=False)
+    return dash_data.SqlConnection(engine)
+
+
+def test_the_summary_counts_pairs_and_the_size_rule_removes_one(two_years):
+    row = q.change_summary(two_years).iloc[0]
+    assert int(row["pairs"]) == 4  # pizza, burger, fries, salad
+    assert (int(row["unchanged"]), int(row["up"]), int(row["down"])) == (1, 1, 2)
+    assert int(row["moved"]) == 2  # pizza (2,350 down) and burger (100 down)
+    assert int(row["size_changes"]) == 1
+    assert int(row["moved_kept"]) == 1  # the burger only
+
+
+def test_the_pizza_is_a_size_change_not_a_menu_change(two_years):
+    removed = q.size_changes(two_years)
+    assert removed["item_name"].tolist() == ["Pizza"]
+    kept = q.biggest_moves(two_years)
+    assert "Pizza" not in kept["item_name"].tolist()
+    assert kept.iloc[0]["item_name"] == "Burger" and int(kept.iloc[0]["delta"]) == -100
+
+
+def test_chain_averages_use_every_kept_pair_and_need_enough_of_them(two_years, monkeypatch):
+    assert q.chain_changes(two_years).empty  # three kept pairs is far below 20
+    monkeypatch.setattr(q, "MIN_PAIRED", 3)
+    got = q.chain_changes(two_years)
+    assert got["restaurant_name"].tolist() == ["Grill"]
+    assert int(got.iloc[0]["items"]) == 3
+    assert int(got.iloc[0]["avg_delta"]) == -27  # (-100 + 0 + 20) / 3, over every kept pair
+
+
+def test_the_pair_queries_bind_their_judgement_calls_and_cache():
+    conn = RecordingConn()
+    q.change_summary(conn)
+    assert conn.last["params"]["ratio"] == q.SIZE_RATIO == 3
+    assert conn.last["params"]["move"] == q.MOVE_KCAL == 50
+    assert conn.last["params"]["excluded"] == "Starbucks" and conn.last["ttl"] == q.TTL
+    assert "Starbucks" not in conn.last["sql"]

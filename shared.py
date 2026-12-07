@@ -83,6 +83,9 @@ COLUMN_TITLES = {
     "reason": "Reason",
     "source_table": "Source table",
     "rejected_rows": "Rejected rows",
+    "kcal_2017": "2017 kcal",
+    "kcal_2018": "2018 kcal",
+    "delta": "Change (kcal)",
 }
 
 # Two causes look identical from here, so the message names both instead of asserting one.

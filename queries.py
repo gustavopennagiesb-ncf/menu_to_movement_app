@@ -215,3 +215,99 @@ def activity_by_code(conn, code: str) -> pd.DataFrame:
         params={"code": code},
         ttl=TTL,
     )
+
+
+# ---- what changed between 2017 and 2018 -------------------------------------------------
+#
+# Four judgement calls, written once and shown on the page:
+SIZE_RATIO = 3  # larger value at least this many times the smaller: a probable serving-size change
+MOVE_KCAL = 50  # "moved" means at least this many kcal either way
+MIN_PAIRED = 20  # a chain needs this many paired items before its average is shown
+EXCLUDED_CHAIN = "Starbucks"  # 3,849 items in 2017 against 655 in 2018: a survey change, not a menu
+
+# One row per item that has calories in both years. Written without greatest()/least() so the
+# same text runs on PostgreSQL and on the SQLite database the tests use.
+_PAIRS = """
+with pairs as (
+  select m.menu_item_id, r.restaurant_name, b.item_name,
+         a.calories as kcal_2017, b.calories as kcal_2018,
+         b.calories - a.calories as delta,
+         (case when a.calories > b.calories then a.calories else b.calories end)
+           >= :ratio * (case when a.calories < b.calories then a.calories else b.calories end)
+           as size_change
+  from menu_item m
+  join restaurant r on r.restaurant_id = m.restaurant_id
+  join item_year a on a.menu_item_id = m.menu_item_id and a.year = 2017 and a.calories > 0
+  join item_year b on b.menu_item_id = m.menu_item_id and b.year = 2018 and b.calories > 0
+  where m.is_meal
+    and r.restaurant_name <> :excluded)
+"""
+
+
+def _pair_params(**extra) -> dict:
+    return {"ratio": SIZE_RATIO, "excluded": EXCLUDED_CHAIN, **extra}
+
+
+def change_summary(conn) -> pd.DataFrame:
+    """One row of counts over every paired item, before the size rule is applied."""
+    return conn.query(
+        _PAIRS
+        + """
+select count(*) as pairs,
+       count(*) filter (where delta = 0) as unchanged,
+       count(*) filter (where delta > 0) as up,
+       count(*) filter (where delta < 0) as down,
+       count(*) filter (where abs(delta) >= :move) as moved,
+       count(*) filter (where size_change) as size_changes,
+       count(*) filter (where abs(delta) >= :move and not size_change) as moved_kept
+from pairs""",
+        params=_pair_params(move=MOVE_KCAL),
+        ttl=TTL,
+    )
+
+
+def chain_changes(conn) -> pd.DataFrame:
+    """Average change in kcal per chain over every paired item that is not a probable
+    serving-size change, for chains with at least MIN_PAIRED such items."""
+    return conn.query(
+        _PAIRS
+        + """
+select restaurant_name, count(*) as items, round(avg(delta)) as avg_delta
+from pairs
+where not size_change
+group by restaurant_name
+having count(*) >= :min_items
+order by avg_delta, restaurant_name""",
+        params=_pair_params(min_items=MIN_PAIRED),
+        ttl=TTL,
+    )
+
+
+def biggest_moves(conn, limit: int = 15) -> pd.DataFrame:
+    """The largest changes that survive the size rule."""
+    return conn.query(
+        _PAIRS
+        + """
+select restaurant_name, item_name, kcal_2017, kcal_2018, delta
+from pairs
+where not size_change
+order by abs(delta) desc, restaurant_name, item_name
+limit :lim""",
+        params=_pair_params(lim=limit),
+        ttl=TTL,
+    )
+
+
+def size_changes(conn, limit: int = 15) -> pd.DataFrame:
+    """The pairs the rule removed, largest change first, so the artefact is visible."""
+    return conn.query(
+        _PAIRS
+        + """
+select restaurant_name, item_name, kcal_2017, kcal_2018, delta
+from pairs
+where size_change
+order by abs(delta) desc, restaurant_name, item_name
+limit :lim""",
+        params=_pair_params(lim=limit),
+        ttl=TTL,
+    )

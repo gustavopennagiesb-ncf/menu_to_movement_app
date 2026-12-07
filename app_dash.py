@@ -142,6 +142,8 @@ def show_tab(tab):
         return safe("Compare chains", views.compare_controls)
     if tab == "explore":
         return safe("Explore", views.explore_controls)
+    if tab == "changed":
+        return safe("What changed", views.changed_result)
     if tab == "quality":
         return safe("Data quality", views.quality_result)
     return safe("Meal", views.meal_controls)

@@ -78,6 +78,7 @@ TABS = (
     ("meal", "Meal"),
     ("compare", "Compare chains"),
     ("explore", "Explore"),
+    ("changed", "What changed"),
     ("quality", "Data quality"),
 )
 
@@ -633,6 +634,147 @@ def tray_result(conn, ids, weight_kg: float, picked=None) -> html.Div:
         )
     )
     return html.Div(parts, className="m2m-tray")
+
+
+# ---- What changed -----------------------------------------------------------------------
+
+DOWN_COLOR = "#57534E"  # a bar that went down; up uses the accent
+CHAINS_SHOWN = 10  # the chains that fell most and the chains that rose most
+
+
+def change_figure(frame: pd.DataFrame, category: str, value: str, axis_title: str, *, height: int) -> go.Figure:
+    """Signed horizontal bars: right of zero is up, left is down. Fixed axes, like `bar_figure`."""
+    values = pd.to_numeric(frame[value]).astype(float)
+    reach = max(float(values.abs().max()) if len(values) else 1.0, 1.0) * 1.2
+    fig = go.Figure(
+        go.Bar(
+            x=values,
+            y=[wrap_label(c) for c in frame[category]],
+            orientation="h",
+            marker_color=[ACCENT if v >= 0 else DOWN_COLOR for v in values],
+            text=values,
+            texttemplate="%{text:+,.0f}",
+            textposition="outside",
+            textfont=dict(color=INK, size=12),
+            cliponaxis=False,
+            hovertemplate="%{y}: %{x:+,.0f} kcal<extra></extra>",
+        )
+    )
+    fig.update_layout(
+        height=height,
+        margin=dict(l=0, r=56, t=4, b=14),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="Inter, system-ui, sans-serif", color=INK, size=12),
+        bargap=0.35,
+        xaxis=dict(
+            title=dict(text=axis_title, font=dict(color=MUTED)),
+            range=[-reach, reach],
+            fixedrange=True,
+            automargin=True,
+            gridcolor=LINE,
+            zeroline=True,
+            zerolinecolor=INK,
+            tickfont=dict(color=MUTED),
+        ),
+        yaxis=dict(autorange="reversed", fixedrange=True, automargin=True, tickfont=dict(color=INK)),
+    )
+    return fig
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{part / whole * 100:.0f}% of pairs" if whole else ""
+
+
+def changed_result(conn) -> html.Div:
+    """Did the same dish get bigger between 2017 and 2018? Every count comes from the database;
+    the four judgement calls (size rule, 50 kcal, 20 items, Starbucks) are written out below."""
+    summary = q.change_summary(conn)
+    if summary.empty or int(summary.iloc[0]["pairs"]) == 0:
+        return notice("No item has calories in both 2017 and 2018, so there is nothing to compare.", "warning")
+    s = summary.iloc[0]
+    pairs = int(s["pairs"])
+    removed = int(s["size_changes"])
+
+    parts: list = [
+        html.P(
+            f"{pairs:,} menu items have a calorie value in both years. We compare each item with itself, "
+            f"so a chain that added or dropped dishes does not count as a chain that changed them.",
+            className="m2m-lede",
+        ),
+        html.Div(
+            [
+                stat_card("Unchanged", f"{int(s['unchanged']):,}", _share(int(s["unchanged"]), pairs)),
+                stat_card("Went up", f"{int(s['up']):,}", _share(int(s["up"]), pairs)),
+                stat_card("Went down", f"{int(s['down']):,}", _share(int(s["down"]), pairs)),
+                stat_card(f"Moved {q.MOVE_KCAL}+ kcal", f"{int(s['moved']):,}", "Up or down, before our size rule."),
+            ],
+            className="m2m-cards",
+        ),
+    ]
+
+    chains = q.chain_changes(conn)
+    parts.append(heading("Average change per item, by chain"))
+    if chains.empty:
+        parts.append(notice(f"No chain has {q.MIN_PAIRED} or more comparable items.", "info"))
+    else:
+        low = chains.head(CHAINS_SHOWN)
+        high = chains.tail(CHAINS_SHOWN)
+        shown = pd.concat([low, high]).drop_duplicates("restaurant_name")
+        shown = shown.assign(label=[f"{n} ({int(i)} items)" for n, i in zip(shown["restaurant_name"], shown["items"])])
+        height = chart_height(shown["label"])
+        parts.append(chart(change_figure(shown, "label", "avg_delta", "Average change in kcal, 2017 to 2018", height=height), height))
+        parts.append(
+            caption(
+                f"The {CHAINS_SHOWN} chains that fell most and the {CHAINS_SHOWN} that rose most, out of {len(chains)} "
+                f"chains with at least {q.MIN_PAIRED} comparable items. The average covers every comparable item "
+                "of the chain, not only the ones that moved."
+            )
+        )
+
+    moves = q.biggest_moves(conn)
+    parts.append(heading("The largest changes that are not a serving-size change"))
+    if moves.empty:
+        parts.append(notice("Nothing to list."))
+    else:
+        parts.append(simple_table(moves, ["restaurant_name", "item_name", "kcal_2017", "kcal_2018", "delta"],
+                                  {"kcal_2017", "kcal_2018", "delta"}))
+
+    sizes = q.size_changes(conn)
+    parts.append(
+        html.Details(
+            [
+                html.Summary(f"The {removed:,} pairs our rule treats as a serving-size change"),
+                html.P(
+                    f"When the larger value is at least {q.SIZE_RATIO} times the smaller, we read it as a different "
+                    "serving size and not a different dish: a whole pizza that became a slice, a slice that became a "
+                    "whole cake. Left in, these would be the largest changes in the data and every one would be "
+                    "misleading. This is our rule, not a fact in the source, so the list is here to be checked.",
+                    className="m2m-caption",
+                ),
+                simple_table(sizes, ["restaurant_name", "item_name", "kcal_2017", "kcal_2018", "delta"],
+                             {"kcal_2017", "kcal_2018", "delta"})
+                if not sizes.empty
+                else html.Div(),
+            ],
+            className="m2m-details",
+        )
+    )
+    parts.append(
+        html.P(
+            [
+                html.Strong("Four judgement calls, all ours. "),
+                f"A pair is a probable serving-size change when one value is at least {q.SIZE_RATIO} times the "
+                f"other ({removed:,} of {pairs:,} pairs, left out of the chain averages and the list above). "
+                f"Moved means at least {q.MOVE_KCAL} kcal. A chain needs {q.MIN_PAIRED} comparable items to appear. "
+                f"{q.EXCLUDED_CHAIN} is left out because its menu was surveyed very differently in the two years. "
+                "Only meals with calories above zero in both years are compared. "
+                "A change here is a change in the menu data, not a claim about what anyone ate.",
+            ],
+            className="m2m-note",
+        )
+    )
+    return html.Div(parts)
 
 
 # ---- Compare chains ---------------------------------------------------------------------

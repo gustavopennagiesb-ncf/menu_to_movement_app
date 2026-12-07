@@ -29,6 +29,20 @@ class AppFakeConn:
     def query(self, sql, params=None, ttl=None):
         params = params or {}
         flat_sql = " ".join(sql.split())
+        if "with pairs as" in flat_sql:
+            if "filter (where delta = 0)" in flat_sql:
+                return pd.DataFrame([{"pairs": 13577, "unchanged": 8553, "up": 2494, "down": 2530,
+                                      "moved": 2105, "size_changes": 94, "moved_kept": 2012}])
+            if "group by restaurant_name" in flat_sql:
+                deltas = list(range(-120, 130, 10))  # 25 chains, from -120 to +120
+                return pd.DataFrame({"restaurant_name": [f"Chain {i:02d}" for i in range(len(deltas))],
+                                     "items": [30 + i for i in range(len(deltas))], "avg_delta": deltas})
+            cols = ["restaurant_name", "item_name", "kcal_2017", "kcal_2018", "delta"]
+            if "where size_change order" in flat_sql:
+                return pd.DataFrame([("Little Caesars", "3 Meat Treat Pizza", 2680.0, 330.0, -2350.0),
+                                     ("Dairy Queen", "Oreo Blizzard Cake, 10 in", 560.0, 6870.0, 6310.0)], columns=cols)
+            return pd.DataFrame([("Famous Dave's", "Feast For Two", 2200.0, 4200.0, 2000.0),
+                                 ("Joe's Crab Shack", "Steamer Steampot", 2025.0, 850.0, -1175.0)], columns=cols)
         if "= any(:ids)" in flat_sql:
             table = {
                 1: ("McDonald's", "Big Mac", 540.0, 1010.0, 9.0, 25.0, 28.0, 3.0),

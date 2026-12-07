@@ -163,3 +163,10 @@ html, body {
 .m2m-remove, .m2m-remove.btn-link { color: var(--accent); font-size: 0.85rem; padding: 0 4px; white-space: nowrap; }
 .m2m-total { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 14px 0; }
 .m2m-tray .m2m-cards { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+
+/* ---- what changed ---- */
+
+.m2m-lede { color: var(--ink); margin: 0 0 14px; max-width: 70ch; }
+.m2m-details { margin-top: 22px; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 16px; background: var(--surface); }
+.m2m-details summary { cursor: pointer; font-weight: 600; }
+.m2m-details[open] summary { margin-bottom: 10px; }
