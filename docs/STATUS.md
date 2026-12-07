@@ -4,12 +4,18 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
 
 ## 2026-12-06: a Dash version of the app, and the tray (branch `dash-port`, not merged)
 
+- **Live (2026-12-06):** https://menu-to-movement.onrender.com, on Render's free plan, built
+  from branch `dash-port` through `render.yaml` (steps in `docs/DEPLOY_DASH.md`). Checked
+  against the real database: the Meal tab opens on the Big Mac, 49 / 62 / 66 / 132 minutes at
+  70 kg. The free service sleeps when idle: open it a minute before recording or grading.
+  The Streamlit app is still at https://menutomovementapp.streamlit.app (branch `main`).
+
 - `app_dash.py` (layout and wiring), `dash_views.py` (what each tab shows), `dash_data.py`
   (connection: `DB_*` environment variables or the local secrets file), `assets/style.css`.
   Same four tabs, same `queries.py`, `calc.py` and `shared.py`. Run with
   `python app_dash.py`, or `gunicorn app_dash:server` when hosted. The Streamlit app on
-  `main` is untouched and is still the live URL. **Open decision:** which front end is final,
-  and where the Dash one is hosted (needs a hosting account; credentials must be set as
+  `main` is untouched and is still the live URL. **Open decision:** the team's approval of how credentials are set
+  (hosting reads them as
   `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, which changes CLAUDE.md rule 1
   and needs the team's approval).
 - **The tray** (Meal tab, Dash only): "Add to my order" builds a whole order, kept in the
