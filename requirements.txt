@@ -2,7 +2,6 @@
 # the app still starts and the failure only shows up as a ModuleNotFoundError at runtime,
 # which is why the driver is pinned to a version that ships wheels for current Python.
 streamlit>=1.50,<2
-plotly>=5.20
 pandas>=2.0
 sqlalchemy>=2.0
 # Two PostgreSQL drivers on purpose, because the deploy failed on exactly this.

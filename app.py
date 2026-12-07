@@ -1,12 +1,11 @@
 """Menu to Movement: how many minutes of exercise does a restaurant meal cost?
 
-Layout only. SQL lives in queries.py, formulas in calc.py, custom HTML in ui.py."""
+Layout only. SQL lives in queries.py, formulas in calc.py, presentation in ui.py."""
 
 import logging
 import re
 
 import pandas as pd
-import plotly.express as px
 import streamlit as st
 
 import queries as q
@@ -482,16 +481,18 @@ def render_meal(conn, weight_kg: int) -> None:
     row = items[items["menu_item_id"] == item_id].iloc[0]
     kcal = float(row["calories"])
 
-    st.markdown(ui.hero_html(row["item_name"], kcal, restaurant), unsafe_allow_html=True)
+    ui.hero(row["item_name"], kcal, restaurant)
 
     default_rows = q.default_activities(conn)
     if default_rows.empty:
         st.warning("The default activities are missing from the database, so no minutes can be shown.")
         return
     defaults = _with_minutes(default_rows, kcal, weight_kg)
+    st.markdown("**Minutes of exercise needed to burn it**")
     cols = st.columns(len(defaults))
     for col, (_, a) in zip(cols, defaults.iterrows()):
-        col.markdown(ui.result_card_html(a["minutes_exact"], a["activity"]), unsafe_allow_html=True)
+        with col:
+            ui.result_card(a["minutes_exact"], a["activity"])
 
     jog = defaults[defaults["activity_code"] == JOGGING_CODE]
     if not jog.empty:
@@ -511,16 +512,13 @@ def render_meal(conn, weight_kg: int) -> None:
         else:
             chart = pd.concat([defaults, _with_minutes(found, kcal, weight_kg)], ignore_index=True)
             chart = chart.drop_duplicates("activity_code")
-    fig = px.bar(
-        chart.sort_values("minutes"),
-        x="minutes",
-        y="activity",
-        orientation="h",
-        text="minutes",
-        color_discrete_sequence=[ui.ACCENT],
+    ui.bars(
+        chart[["activity", "minutes"]],
+        "activity",
+        "minutes",
+        "Minutes",
+        height=36 * len(chart) + 20,
     )
-    fig.update_layout(height=60 + 42 * len(chart), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig)
     st.caption("Gross estimate for a person of the weight chosen in the sidebar.")
 
 
@@ -541,16 +539,13 @@ def render_compare(conn, weight_kg: int) -> None:
     chains["median_kcal"] = chains["median_kcal"].astype(float)
     chains["minutes"] = [round(minutes_needed(k, met, weight_kg)) for k in chains["median_kcal"]]
     st.subheader(f"Median main dish, in minutes of {names[code].lower()}")
-    fig = px.bar(
-        chains.sort_values("minutes"),
-        x="minutes",
-        y="restaurant_name",
-        orientation="h",
-        hover_data={"median_kcal": True, "items": True},
-        color_discrete_sequence=[ui.ACCENT],
+    ui.bars(
+        chains[["restaurant_name", "minutes", "median_kcal", "items"]],
+        "restaurant_name",
+        "minutes",
+        "Minutes",
+        height=22 * len(chains) + 20,
     )
-    fig.update_layout(height=80 + 28 * len(chains), margin=dict(l=0, r=0, t=10, b=0), yaxis_title=None)
-    st.plotly_chart(fig)
     top, bottom = st.columns(2)
     cols = ["restaurant_name", "median_kcal", "minutes"]
     top.markdown("**Highest**")
@@ -581,7 +576,7 @@ def render_explore(conn, weight_kg: int) -> None:
     ceiling = max_kcal_for_budget(met, weight_kg, minutes)
     restaurants = ["All"] + q.list_restaurants(conn)["restaurant_name"].tolist()
     chosen = st.selectbox("Restaurant", restaurants)
-    st.metric("Largest meal this budget can burn", f"{ceiling:,.0f} kcal")
+    st.metric("Largest meal this budget can burn", f"{ceiling:,.0f} kcal", border=True)
 
     items = q.items_within_budget(conn, ceiling, None if chosen == "All" else chosen)
     if items.empty:
@@ -605,21 +600,23 @@ def render_quality(conn) -> None:
     )
 
     a, b, c, d = st.columns(4)
-    a.metric("Meals", f"{meals:,}")
-    b.metric("Excluded as non-meals", f"{non_meals:,}")
-    c.metric("Rejected rows (ETL)", f"{int(rejects['rejected_rows'].sum()):,}")
-    d.metric("No calorie value", f"{pct_no_calories:.1f}%")
+    a.metric("Meals", f"{meals:,}", border=True, help="Menu items the other tabs can use.")
+    b.metric("Non-meals", f"{non_meals:,}", border=True, help="Add-ons, substitutions and items under 30 kcal.")
+    c.metric("Rejected rows", f"{int(rejects['rejected_rows'].sum()):,}", border=True, help="Source rows the ETL refused, all kept in etl_rejects with a reason.")
+    d.metric("No calorie value", f"{pct_no_calories:.1f}%", border=True, help="Item-years where calories is NULL. NULL is never read as zero.")
 
     st.subheader("Items with a calorie value above zero, by year")
-    fig = px.bar(
-        cov,
-        x="year",
-        y=QUALITY_CHART_COLUMN,
-        text=QUALITY_CHART_COLUMN,
-        color_discrete_sequence=[ui.ACCENT],
+    # Horizontal, and only as wide as it needs to be: two years drawn across the
+    # full page turn into two slabs of colour that say less than the numbers do.
+    ui.bars(
+        cov.assign(year=cov["year"].astype(str))[["year", QUALITY_CHART_COLUMN, "items", "usable"]],
+        "year",
+        QUALITY_CHART_COLUMN,
+        "% of item-years with calories above zero",
+        height=110,
+        number_format=".1f",
+        sort="ascending",  # years read in order, not by size
     )
-    fig.update_layout(yaxis_title="% usable", xaxis=dict(type="category"), height=300, margin=dict(l=0, r=0, t=10, b=0))
-    st.plotly_chart(fig)
     zeros = int(cov["zero_calories"].sum()) if not cov.empty else 0
     st.caption(
         f"Above zero, not just present: {zeros:,} item-years record exactly 0 kcal. They have a "
@@ -642,10 +639,14 @@ def render_quality(conn) -> None:
 
 
 def main(conn=None) -> None:
-    st.set_page_config(page_title="Menu to Movement", page_icon="🏃", layout="wide")
-    ui.inject_css()
-    st.title("Menu to Movement")
-    st.caption("What does a meal cost in exercise?  minutes = kcal / (MET x weight in kg) x 60")
+    st.set_page_config(
+        page_title="Menu to Movement",
+        page_icon=":material/directions_run:",
+        layout="wide",
+    )
+    st.title("Menu to Movement", anchor=False)
+    st.caption("What does a restaurant meal cost in exercise?")
+    st.latex(r"minutes = \frac{kcal}{MET \times weight_{kg}} \times 60")
 
     if conn is None:
         try:
@@ -681,8 +682,10 @@ def main(conn=None) -> None:
             st.button("Try again")
             return
 
-    weight_kg = st.sidebar.slider("Your weight (kg)", 40, 150, 70)
-    st.sidebar.caption("Used by every tab.")
+    with st.sidebar:
+        st.subheader("Your body", anchor=False)
+        weight_kg = st.slider("Weight (kg)", 40, 150, 70)
+        st.caption("Every tab uses this weight.")
 
     meal, compare, explore, quality = st.tabs(["Meal", "Compare chains", "Explore", "Data quality"])
     with meal:

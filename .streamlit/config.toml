@@ -1,7 +1,40 @@
 # Theme only. No secrets in this file (it is committed to the repo).
+#
+# The whole look of the app is set here, not in CSS. Streamlit passes these
+# values to every widget, table and chart, so a colour changed here changes the
+# charts too. Keep it that way: a hard-coded colour in app.py would stop
+# matching the theme the moment this file changes.
+
 [theme]
-primaryColor = "#FF6B35"
+# A deep burnt orange. The old #FF6B35 was the right idea but too saturated to
+# use on large areas: it fought with the text and looked cheap in blocks.
+primaryColor = "#C2410C"
 backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#FFF4EE"
-textColor = "#1F2933"
-font = "sans serif"
+# A warm off-white, so cards and the sidebar separate from the page without a
+# heavy border.
+secondaryBackgroundColor = "#FAF6F3"
+textColor = "#1C1917"
+linkColor = "#9A3412"
+borderColor = "#E8E0DA"
+dataframeBorderColor = "#E8E0DA"
+dataframeHeaderBackgroundColor = "#FAF6F3"
+
+# Inter, with the system sans as the fallback if the font cannot be fetched.
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+baseFontSize = 15
+baseRadius = "0.6rem"
+buttonRadius = "0.5rem"
+# The default h1 is 2.75rem, which is too loud next to a one-line page. These
+# sizes give the four levels of heading we use a visible order.
+headingFontSizes = ["2rem", "1.4rem", "1.15rem", "1rem", "0.9rem", "0.8rem"]
+headingFontWeights = [700, 600, 600, 600, 600, 600]
+showWidgetBorder = true
+
+# Charts: the first colour has to be the primary one, or a one-series bar chart
+# comes out Streamlit blue in an orange app.
+chartCategoricalColors = ["#C2410C", "#F59E0B", "#0F766E", "#7C3AED", "#BE123C", "#4D7C0F"]
+chartSequentialColors = ["#FFF7ED", "#FFEDD5", "#FED7AA", "#FDBA74", "#FB923C", "#F97316", "#EA580C", "#C2410C", "#7C2D12"]
+
+[theme.sidebar]
+backgroundColor = "#FAF6F3"
+borderColor = "#E8E0DA"

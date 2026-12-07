@@ -1,9 +1,4 @@
-import re
-
 from streamlit.testing.v1 import AppTest
-
-# minutes and activity of one result card, in the order ui.result_card_html writes them
-CARD = re.compile(r'm2m-minutes">([^<]+)</div>.*?m2m-activity">([^<]+)</div>', re.S)
 
 SCRIPT = """
 import app
@@ -19,12 +14,20 @@ def run():
 
 
 def all_markdown(at):
-    return " ".join(m.value for m in at.markdown)
+    """Markdown and the headings, which Streamlit reports as their own elements."""
+    parts = [m.value for m in at.markdown]
+    for name in ("title", "header", "subheader"):
+        parts += [h.value for h in getattr(at, name, [])]
+    return " ".join(parts)
 
 
 def cards(at):
-    """{activity: minutes as shown}, so a test cannot confuse one activity with another."""
-    return {activity: minutes for minutes, activity in CARD.findall(all_markdown(at))}
+    """{activity: minutes as shown}, so a test cannot confuse one activity with another.
+
+    The result cards are the metrics whose value is written in minutes; the other
+    tabs' metrics (kcal, counts, percentages) are not picked up by that rule."""
+    activities = {"Competitive soccer", "Jogging", "Casual soccer", "Walking"}
+    return {m.label: str(m.value) for m in at.metric if m.label in activities}
 
 
 def test_four_tabs_in_order():
@@ -36,7 +39,11 @@ def test_meal_tab_cards_and_hero():
     at = run()
     md = all_markdown(at)
     assert "Big Mac" in md
-    assert "BJ&#x27;s Restaurant &amp; Brewhouse" in md or "BJ's Restaurant" in md
+    # The hero names the chain, and a name with an apostrophe and an ampersand in it
+    # goes through the widgets as itself: Streamlit escapes it, we no longer do.
+    assert "BJ's Restaurant & Brewhouse" in " ".join(c.value for c in at.caption)
+    chains = [s for s in at.selectbox if s.label == "Restaurant"][0].options
+    assert "BJ's Restaurant & Brewhouse" in chains
     # Big Mac, 540 kcal, 70 kg, with the real MET values: the check in CLAUDE.md.
     # Each number is tied to its activity, because 66 belongs to casual soccer and
     # reading it as jogging is what put the wrong labels in the docs once before.
@@ -409,10 +416,9 @@ def test_a_tiny_meal_shows_less_than_one_minute_not_zero():
     assert not at.exception, [e.value for e in at.exception]
     at.sidebar.slider[0].set_value(150).run()
     assert not at.exception, [e.value for e in at.exception]
-    md = all_markdown(at)
     # 10 kcal, 150 kg, competitive soccer (MET 10) = 0.4 minutes
-    assert "&lt;1" in md
-    assert ">0<" not in md
+    assert cards(at)["Competitive soccer"] == "<1"
+    assert "0" not in cards(at).values()
 
 
 def test_the_caption_says_one_minute_not_one_minutes():
@@ -463,7 +469,8 @@ app.main(SlowQueryErrorConn())
 def all_text(at):
     """Every piece of text the page shows, so a test can prove something is absent."""
     parts = []
-    for name in ("markdown", "caption", "text", "code", "error", "warning", "info", "success", "metric"):
+    for name in ("markdown", "title", "header", "subheader", "caption", "text", "code",
+                 "error", "warning", "info", "success", "metric"):
         for element in getattr(at, name, []):
             parts.append(str(element.value))
     return " ".join(parts)

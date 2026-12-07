@@ -1,48 +1,40 @@
+"""The look of the app is native Streamlit now, so most of what used to be
+tested here (hand-written HTML, hand-escaped text) no longer exists. What is
+left is the one rule that is ours and not Streamlit's: how minutes are written.
+`tests/test_app.py` checks that the cards and the hero actually render.
+"""
+
 import ui
 
 
-def test_hero_escapes_html():
-    html = ui.hero_html("Mac & Cheese <b>", 600, "BJ's <i>")
-    assert "Mac &amp; Cheese &lt;b&gt;" in html
-    assert "<b>" not in html and "<i>" not in html
+def test_rounds_to_whole_minutes():
+    assert ui.minutes_text(65.6) == "66"
 
 
-def test_card_shows_rounded_minutes():
-    html = ui.result_card_html(65.6, "Jogging")
-    assert "66" in html and "Jogging" in html
+def test_thousands_are_grouped():
+    assert ui.minutes_text(3000) == "3,000"
 
 
-def test_card_large_value():
-    assert "3,000" in ui.result_card_html(3000, "Walking")
-
-
-def test_card_activity_escaped():
-    html = ui.result_card_html(10, "<script>x</script>")
-    assert "<script>" not in html and "&lt;script&gt;" in html
-
-
-def test_accent_is_hex_color():
+def test_accent_comes_from_the_theme():
+    # The theme file is the only place that sets the accent colour; if the key is
+    # ever renamed, this fails instead of the app quietly going blue.
     assert ui.ACCENT.startswith("#") and len(ui.ACCENT) == 7
 
 
-def test_card_tiny_value_shows_less_than_one_not_zero():
-    html = ui.result_card_html(0.4, "Walking")
-    assert "&lt;1" in html
-    assert ">0<" not in html
+def test_a_tiny_value_shows_less_than_one_not_zero():
+    assert ui.minutes_text(0.4) == "<1"
 
 
-def test_card_half_a_minute_shows_less_than_one():
+def test_half_a_minute_shows_less_than_one():
     # round(0.5) is 0 in Python, so this is the case the first guard missed
-    html = ui.result_card_html(0.5, "Casual soccer")
-    assert "&lt;1" in html
-    assert ">0<" not in html
+    assert ui.minutes_text(0.5) == "<1"
 
 
-def test_card_zero_stays_zero():
+def test_zero_stays_zero():
     # an item with no calories is hidden by the queries, but if one ever gets here,
     # "0" is the honest answer and "<1" would be a lie
-    assert ">0<" in ui.result_card_html(0, "Walking")
+    assert ui.minutes_text(0) == "0"
 
 
-def test_card_just_under_a_minute_rounds_as_usual():
-    assert ">1<" in ui.result_card_html(0.8, "Jogging")
+def test_just_under_a_minute_rounds_as_usual():
+    assert ui.minutes_text(0.8) == "1"

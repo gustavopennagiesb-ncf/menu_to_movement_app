@@ -1,6 +1,34 @@
 # Project status (read this before starting any task)
 
-Last updated: Dec 6, 2026, 2:50 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
+Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull request as your work, so nobody repeats it.
+
+## 2026-12-06: visual redesign of the app (Bruno's slice)
+
+The app worked but looked unfinished: a saturated orange in blocks, hand-painted
+cards that matched nothing else on the page, and Plotly charts in Streamlit's own
+blue, because a chart never saw our CSS.
+
+What changed:
+
+- `.streamlit/config.toml` is now the whole design. A deeper orange (`#C2410C`),
+  warm neutral surfaces, Inter with the system sans as a fallback, heading sizes,
+  radius, border colour, and the categorical chart colours, so a chart comes out
+  in the app's colour without anyone passing a colour to it.
+- `ui.py` has no HTML or CSS left. The hero is `st.container(border=True)` with a
+  caption, a subheading and a `st.badge`; each result card is `st.metric(border=True)`.
+  The one rule that is ours, that a real cost never reads as "0", is now the pure
+  function `ui.minutes_text` and is still tested on its own.
+- The three Plotly charts are gone, and with them the `plotly` dependency. Bars are
+  drawn with Altair through `ui.bars`, with each value written at the end of its bar.
+  We did not use `st.bar_chart`: the built-in charts pan and zoom when the reader
+  scrolls over them, so one scroll during the video would rewrite the axis.
+- 81 tests pass without a database. The app tests now read the cards from
+  `st.metric` instead of parsing our own HTML out of the page.
+
+Not done here: the look was checked against the fake-data app and the live app, not
+against a local database, because the local `.streamlit/secrets.toml` still holds the
+whole connection URI in its `password` field and the app refuses it (correctly, with
+the message we added for exactly that mistake).
 
 ## Done
 

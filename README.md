@@ -16,7 +16,7 @@ the app, and before recording anything.
 | Database design and querying | `sql/04_final_schema.sql` (3NF tables, keys, CHECK constraints), `sql/03_queries.sql` (five analysis queries), `sql/07_advanced_queries.sql` (indexes with `EXPLAIN (ANALYZE, BUFFERS)` before and after, materialized view, LATERAL, eight more queries), results in `docs/advanced_sql_results.md` |
 | ETL | `sql/05_etl.sql` (one idempotent script: validate, reject with a reason, load, reconcile), audit tables `etl_rejects` and `etl_step_counts`, section 2 and section 4 below |
 | Derived information and accuracy | `calc.py`, `queries.py`, section 2 below, and the verified Big Mac check in section 1 |
-| App | `app.py`, `ui.py`, four tabs, 61 tests that run without a database |
+| App | `app.py`, `ui.py`, four tabs, 81 tests that run without a database |
 | Database selection | Section 3, first bullet |
 | Written explanation | This file |
 
@@ -49,7 +49,7 @@ What the database holds after the ETL: 96 restaurants, 37,837 menu items (35,816
 | Transform (ETL) | One idempotent SQL script (`sql/05_etl.sql`) validates, cleans and loads the final tables. Rows that fail a rule are kept in `etl_rejects` with a reason (`BAD_KEY`, `NON_MEAL_TOPPING`, `DUPLICATE_KEY`, `BAD_CODE`, `MET_OUT_OF_RANGE`). Every run checks that rows read = rows loaded + rows rejected (65,219 = 55,066 + 10,153) and aborts otherwise. Counts per step are stored in `etl_step_counts`. A second run inserts and updates 0 rows. |
 | Model (3NF) | `restaurant`, `food_category`, `menu_item` (facts that never change for an item), `item_year` (facts that change by year, such as name and nutrition), and `activity`. Keys, foreign keys and CHECK constraints enforce integrity. |
 | Derived information | Minutes of exercise per item and activity (the formula above); median calories by chain; items that fit a time budget; calorie coverage by year; a derived `is_meal` flag that separates real meals from add-ons, substitutions, upgrades and near-zero-calorie drinks (recomputed by `refresh_is_meal()` as the last ETL step, tested by `sql/06_is_meal.sql`). |
-| App | Streamlit reads the database live through `st.connection("sql")`, with cached, parameterized queries (`queries.py`), pure calculations (`calc.py`) and all custom HTML/CSS in one file (`ui.py`). |
+| App | Streamlit reads the database live through `st.connection("sql")`, with cached, parameterized queries (`queries.py`), pure calculations (`calc.py`) and all presentation in one file (`ui.py`), themed from `.streamlit/config.toml` with no custom CSS. |
 
 Performance work on the same queries the app runs is in `sql/07_advanced_queries.sql`, with plans and a short
 reading of each in `docs/advanced_sql_results.md`: indexing the foreign key to `restaurant` made the item list
@@ -76,8 +76,12 @@ the same scripts and data; running the script once on Supabase is still open.
   query, not written into the text, so it changes if the data is reloaded.
 - **`is_meal` by name pattern and calorie floor.** The name in any year counts, because restaurants often drop the
   "Add On" label in a later year. The cost is a few borderline items classified conservatively.
-- **Streamlit with custom HTML only for the result cards.** It keeps the app in Python and deployable from this repo,
-  while the cards give a product-like look. All custom CSS is isolated in `ui.py`.
+- **Streamlit with no custom HTML or CSS at all.** The look is set once, in `.streamlit/config.toml`, and every
+  element on the page is a native Streamlit one, so the cards, tables and charts cannot drift apart: changing the
+  accent colour in that one file changes the charts too. `ui.py` holds the three pieces of presentation that are
+  ours (how minutes are written, the meal hero, the result cards) and the bar chart, which is drawn with Altair
+  rather than `st.bar_chart` because the built-in charts pan and zoom under a scroll, which would rewrite the axis
+  in the middle of the demo.
 - **A paused database shows a message, not a traceback.** The Supabase free plan pauses a project after a week
   idle, so each tab runs inside `app.guarded()`: a connection failure gives a plain explanation and a "Try again"
   button, a query that fails for another reason only takes down its own tab, and only the exception class name
@@ -114,8 +118,8 @@ counts were corrected everywhere. This is what a derived column recomputed on ev
 - **Dash instead of Streamlit.** Dash would have given finer control over layout and explicit control over what
   re-runs, through callbacks. The cost is noticeably more code for the same four tabs: Streamlit gave us tabs, the
   shared weight slider in the sidebar, and `st.connection("sql")` with per-query `ttl` caching out of the box, and
-  it deploys from this repository with a secrets panel. We kept the one thing Streamlit is weak at, the look of the
-  result cards, in a single file (`ui.py`) that can be deleted without breaking the app.
+  it deploys from this repository with a secrets panel. The look is a theme file plus native components, so there
+  is no hand-written CSS to keep in step with it.
 - **Storing the minutes versus computing them on read.** Storing minutes for every item and every activity would
   make the app a pure lookup, but minutes depend on the user's weight and on 1,111 activities: the full cross
   product is about 23 million rows for one weight, which the free plan will not hold, and any stored table has to
@@ -164,7 +168,7 @@ To build the database from scratch, import the two CSVs in `data/` into the stag
 app.py              layout and tabs, plus the guard that replaces a traceback with a message
 calc.py             pure formulas (tested)
 queries.py          all SQL used by the app, parameterized (tested)
-ui.py               custom HTML/CSS for the hero and result cards
+ui.py               presentation: how minutes are written, the hero, the result cards, the bar chart
 tests/              pytest tests, including app tests with a fake database
 sql/                03 queries, 04 schema, 05 ETL, 06 is_meal tests, 07 advanced SQL, README with the run order
 data/               source CSVs, the Compendium PDF, and a README describing them
