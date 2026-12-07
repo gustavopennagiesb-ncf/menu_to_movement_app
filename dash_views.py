@@ -369,6 +369,60 @@ def pick_default_item(items: pd.DataFrame, restaurant: str):
     return int(items.iloc[0]["menu_item_id"])
 
 
+def own_food_form() -> html.Details:
+    """Something eaten that is not on a menu: type the label in. It joins the order like any
+    item and stays in this browser session; nothing is written to the database."""
+
+    def number(field_id: str, label: str, unit: str, required: bool = False):
+        return field(
+            f"{label} ({unit})" + ("" if required else ", optional"),
+            dcc.Input(id=field_id, type="number", min=0, step="any", inputMode="decimal",
+                      className="m2m-input"),
+            field_id,
+        )
+
+    return html.Details(
+        [
+            html.Summary("Ate something that is not on the menu? Add it from its label", className="m2m-summary"),
+            html.Div(
+                [
+                    html.Div(
+                        [
+                            field("Name", dcc.Input(id="custom-name", type="text", maxLength=60,
+                                                    placeholder="Monster Energy", className="m2m-input"), "custom-name"),
+                            number("custom-calories", "Calories", "kcal", required=True),
+                        ],
+                        className="m2m-row-2",
+                    ),
+                    html.Div(
+                        [
+                            number("custom-sodium", "Sodium", "mg"),
+                            number("custom-fat", "Total fat", "g"),
+                            number("custom-fiber", "Fiber", "g"),
+                            number("custom-protein", "Protein", "g"),
+                        ],
+                        className="m2m-row-4",
+                    ),
+                    html.Div(
+                        [
+                            dbc.Button(
+                                ["Add this food", html.Span(className="m2m-btn-icon", **{"aria-hidden": "true"})],
+                                id="add-custom", color="primary", className="m2m-btn",
+                            ),
+                            html.Span(id="custom-message", className="m2m-caption m2m-inline", **{"aria-live": "polite"}),
+                        ],
+                        className="m2m-actions",
+                    ),
+                    caption("Calories are required. A nutrient you leave blank is not counted as zero. "
+                            "This food stays in your browser session and is not saved to the database."),
+                ],
+                className="m2m-details-body",
+            ),
+        ],
+        className="m2m-details",
+    )
+
+
 def meal_controls(conn) -> html.Div:
     restaurants = q.list_restaurants(conn)["restaurant_name"].tolist()
     if not restaurants:
@@ -413,6 +467,7 @@ def meal_controls(conn) -> html.Div:
                 ],
                 className="m2m-actions",
             ),
+            own_food_form(),
             dcc.Loading(html.Div(id="tray-result"), type="dot", color=ACCENT),
             dcc.Loading(html.Div(id="meal-result"), type="dot", color=ACCENT),
             activity_group_controls(conn),
@@ -597,13 +652,41 @@ def tray_lines(frame: pd.DataFrame, counts: dict) -> html.Div:
     return html.Div(lines, className="m2m-lines")
 
 
-def tray_result(conn, ids, weight_kg: float, picked=None) -> html.Div:
+OWN_FOOD_PLACE = "Your own food"
+OWN_COLUMNS = ("sodium", "sugar", "protein", "total_fat", "dietary_fiber")
+
+
+def own_food_frame(custom, ids) -> pd.DataFrame:
+    """The foods the reader typed in, as rows shaped like `queries.tray_items`. A blank value
+    stays missing (NaN), never zero. Own foods have negative ids; database items positive."""
+    wanted = {int(i) for i in ids if int(i) < 0}
+    rows = []
+    for food in custom or []:
+        if int(food["id"]) in wanted:
+            rows.append(
+                {
+                    "menu_item_id": int(food["id"]),
+                    "restaurant_name": OWN_FOOD_PLACE,
+                    "item_name": food["name"],
+                    "calories": float(food["calories"]),
+                    **{c: (float("nan") if food.get(c) is None else float(food[c])) for c in OWN_COLUMNS},
+                }
+            )
+    columns = ["menu_item_id", "restaurant_name", "item_name", "calories", *OWN_COLUMNS]
+    return pd.DataFrame(rows, columns=columns)
+
+
+def tray_result(conn, ids, weight_kg: float, picked=None, custom=None) -> html.Div:
     """Your order: totals in minutes and distance, and what is in it. An empty tray, or one
-    whose items are no longer in the database, shows nothing, so the tab reads as before."""
+    whose items are no longer in the database, shows nothing, so the tab reads as before.
+    `custom` holds the foods the reader typed in (negative ids), which sit beside menu items."""
     ids = [int(i) for i in (ids or [])]
     if not ids:
         return html.Div()
-    frame = q.tray_items(conn, ids)
+    database_ids = [i for i in ids if i > 0]
+    database = q.tray_items(conn, database_ids) if database_ids else pd.DataFrame()
+    own = own_food_frame(custom, ids)
+    frame = pd.concat([f for f in (database, own) if not f.empty], ignore_index=True) if (len(database) or len(own)) else database
     if frame.empty:
         return html.Div()
     present = {int(i) for i in frame["menu_item_id"]}

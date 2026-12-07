@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 
 import dash_bootstrap_components as dbc
-from dash import ALL, Dash, Input, Output, State, callback, ctx, dcc, html
+from dash import ALL, Dash, Input, Output, State, callback, ctx, dcc, html, no_update
 from dash.exceptions import PreventUpdate
 
 import dash_views as views
@@ -53,6 +53,39 @@ def next_tray(tray, action, item_id=None) -> list:
     return tray
 
 
+MAX_CALORIES = 5000  # one item; a typo like 21000 is refused instead of drawn
+NAME_LENGTH = 60
+
+
+def add_custom_food(foods, name, calories, sodium, total_fat, dietary_fiber, protein):
+    """Add one food the reader typed in. Returns (foods, new_id, problem): `problem` is a
+    sentence for the reader and `new_id` is None when nothing was added. Blank nutrients stay
+    None (never zero). Own foods get negative ids, so they cannot clash with menu items."""
+    foods = list(foods or [])
+    try:
+        calories = float(calories)
+    except (TypeError, ValueError):
+        return foods, None, "Calories are required: type the number from the label."
+    if not 0 < calories <= MAX_CALORIES:
+        return foods, None, f"Calories must be more than 0 and at most {MAX_CALORIES:,}."
+    nutrients = {}
+    for key, value in (("sodium", sodium), ("total_fat", total_fat), ("dietary_fiber", dietary_fiber), ("protein", protein)):
+        if value is None or value == "":
+            nutrients[key] = None
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return foods, None, f"{key.replace('_', ' ').capitalize()} must be a number."
+        if number < 0:
+            return foods, None, f"{key.replace('_', ' ').capitalize()} cannot be negative."
+        nutrients[key] = number
+    new_id = min([int(f["id"]) for f in foods] + [0]) - 1
+    label = (name or "").strip()[:NAME_LENGTH] or "My food"
+    foods.append({"id": new_id, "name": label, "calories": calories, "sugar": None, **nutrients})
+    return foods, new_id, None
+
+
 def safe(label: str, build, *args):
     """Run one view. The reader gets a message, never a traceback, and one failing tab does
     not take the others down: this is the Dash side of `app.guarded` in the Streamlit app."""
@@ -78,6 +111,7 @@ def page() -> html.Div:
         className="m2m-shell",
         children=[
             dcc.Store(id="tray", storage_type="session", data=[]),
+            dcc.Store(id="custom-foods", storage_type="session", data=[]),
             html.Header(
                 className="m2m-header",
                 children=[
@@ -209,33 +243,51 @@ def meal_result(item_id, weight, extra, picked, restaurant):
 
 @callback(
     Output("tray", "data"),
+    Output("custom-foods", "data"),
+    Output("custom-message", "children"),
     Input("add-to-tray", "n_clicks"),
     Input("clear-tray", "n_clicks"),
+    Input("add-custom", "n_clicks"),
     Input({"type": "tray-remove", "index": ALL}, "n_clicks"),
     State("meal-item", "value"),
     State("tray", "data"),
+    State("custom-foods", "data"),
+    State("custom-name", "value"),
+    State("custom-calories", "value"),
+    State("custom-sodium", "value"),
+    State("custom-fat", "value"),
+    State("custom-fiber", "value"),
+    State("custom-protein", "value"),
     prevent_initial_call=True,
 )
-def change_tray(add, clear, removes, item_id, tray):
+def change_tray(add, clear, add_own, removes, item_id, tray, foods, name, calories, sodium, fat, fiber, protein):
     # A button that was only just drawn reports no clicks: that is not a click.
     if not ctx.triggered or not ctx.triggered[0]["value"]:
         raise PreventUpdate
     trigger = ctx.triggered_id
     if trigger == "add-to-tray":
-        return next_tray(tray, "add", item_id)
+        return next_tray(tray, "add", item_id), no_update, no_update
     if trigger == "clear-tray":
-        return next_tray(tray, "clear")
-    return next_tray(tray, trigger["index"])
+        return next_tray(tray, "clear"), [], ""
+    if trigger == "add-custom":
+        foods, new_id, problem = add_custom_food(foods, name, calories, sodium, fat, fiber, protein)
+        if new_id is None:
+            return no_update, no_update, problem
+        if len(tray or []) >= MAX_TRAY:
+            return no_update, no_update, f"Your order is full ({MAX_TRAY} items). Remove one first."
+        return next_tray(tray, "add", new_id), foods, f"Added {foods[-1]['name']} to your order."
+    return next_tray(tray, trigger["index"]), no_update, no_update
 
 
 @callback(
     Output("tray-result", "children"),
     Input("tray", "data"),
+    Input("custom-foods", "data"),
     Input("weight", "value"),
     Input("meal-activity", "value"),
 )
-def tray_result(tray, weight, picked):
-    return safe("Your order", views.tray_result, tray or [], weight or views.DEFAULT_WEIGHT, picked)
+def tray_result(tray, foods, weight, picked):
+    return safe("Your order", views.tray_result, tray or [], weight or views.DEFAULT_WEIGHT, picked, foods or [])
 
 
 @callback(

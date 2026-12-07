@@ -48,6 +48,13 @@ Last updated: Dec 6, 2026, 7:15 PM (ET). Update this file in the same pull reque
   `biggest_moves`, `size_changes`), checked on the real database and tested on SQLite.
   167 tests pass without a database.
 
+## 2026-12-07: own foods, and a bolder look (Dash app, branch `dash-port`)
+
+- **Own foods (Meal tab):** "Ate something that is not on the menu?" lets the reader type a food from its label (name, calories, and optional sodium, fat, fiber, protein). It joins the order like a menu item and counts in minutes and nutrients. A blank nutrient is not counted as zero. It lives only in the browser session (`custom-foods` store, negative ids); **nothing is written to the database.**
+- **Decision pending for the team (CLAUDE.md rule 3):** saving own foods to the database would need a new table (for example `user_food`, never inside `menu_item`), a write credential in the hosted app, and a gate against public abuse (Row Level Security is still open). Not built.
+- **Look:** dark header, weight bar on top, big-number result panel in the Meal tab.
+- Tests: 184 pass.
+
 ## 2026-12-06: visual redesign of the app (Bruno's slice)
 
 The app worked but looked unfinished: a saturated orange in blocks, hand-painted

@@ -489,7 +489,7 @@ def test_the_tray_result_follows_the_store_and_the_weight(client):
     body = call(
         client,
         "tray-result.children",
-        [("tray.data", [1, 1]), ("weight.value", 70), ("meal-activity.value", None)],
+        [("tray.data", [1, 1]), ("custom-foods.data", []), ("weight.value", 70), ("meal-activity.value", None)],
     )
     assert "1,080 kcal" in body and "Your order" in body
 
@@ -637,3 +637,54 @@ def test_the_secondary_text_colour_is_dark_enough_on_the_page_and_the_hero():
         assert ratio(views.MUTED, background) >= 4.5
     css = (Path(__file__).resolve().parent.parent / "assets" / "style.css").read_text()
     assert f"--muted: {views.MUTED}" in css  # the chart colour and the page colour are one value
+
+
+# ---- your own food ------------------------------------------------------------------------
+
+MONSTER = {"id": -1, "name": "Monster", "calories": 210, "sodium": 370, "total_fat": 0, "dietary_fiber": 0, "protein": 0}
+
+
+def test_your_own_food_counts_in_the_tray_like_a_menu_item():
+    tray = views.tray_result(AppFakeConn(), [-1], 70, None, [MONSTER])
+    text = text_of(tray)
+    assert "Monster" in text and "210 kcal" in text and "Your own food" in text
+    assert cards(tray)["Jogging"] == "24"  # 210 kcal / (7.5 x 70) x 60
+    assert "370 mg" in text  # the sodium typed in is summed
+
+
+def test_your_own_food_and_a_menu_item_add_up():
+    text = text_of(views.tray_result(AppFakeConn(), [1, -1], 70, None, [MONSTER]))
+    assert "750 kcal" in text and "2 items" in text
+
+
+def test_a_nutrient_left_blank_is_not_counted_as_zero():
+    plain = dict(MONSTER, sodium=None, total_fat=None, dietary_fiber=None, protein=None)
+    text = text_of(views.tray_result(AppFakeConn(), [-1], 70, None, [plain]))
+    assert "1 of 1" in text  # the last column says it was left out
+
+
+def test_an_own_food_that_was_removed_from_the_store_is_skipped():
+    assert text_of(views.tray_result(AppFakeConn(), [-5], 70, None, [MONSTER])) == ""
+
+
+def test_adding_your_own_food_checks_what_was_typed():
+    foods, new_id, problem = app_dash.add_custom_food([], "Monster", 210, 370, 0, 0, 0)
+    assert problem is None and new_id == -1 and foods[0]["name"] == "Monster" and foods[0]["calories"] == 210
+    foods, new_id, _ = app_dash.add_custom_food(foods, "Water", 5, None, None, None, None)
+    assert new_id == -2 and len(foods) == 2
+    for bad_calories in (None, 0, -5, 99999):
+        _, new_id, problem = app_dash.add_custom_food([], "x", bad_calories, None, None, None, None)
+        assert new_id is None and "calories" in problem.lower()
+    _, new_id, problem = app_dash.add_custom_food([], "x", 100, -3, None, None, None)
+    assert new_id is None and "negative" in problem.lower()
+
+
+def test_an_own_food_without_a_name_gets_a_plain_one_and_long_names_are_cut():
+    foods, _, _ = app_dash.add_custom_food([], "  ", 100, None, None, None, None)
+    assert foods[0]["name"] == "My food"
+    foods, _, _ = app_dash.add_custom_food([], "x" * 200, 100, None, None, None, None)
+    assert len(foods[0]["name"]) <= 60
+
+
+def test_the_tray_can_remove_an_own_food():
+    assert app_dash.next_tray([-1, 4], -1) == [4]
