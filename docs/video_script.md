@@ -6,6 +6,9 @@ cut section 5 first, then section 6.
 
 Every number below was checked on Dec 7 against the live app, `README.md` and the SQL in `sql/`.
 
+**Promise.** For the professor grading IDC 5130, this video shows two public files becoming a
+checked PostgreSQL database that turns any restaurant meal into minutes of exercise.
+
 **How to read this file.** Lines starting with `>` are the narration: the AI voice reads them exactly
 as written, so they spell things the way they should be spoken ("third normal form", not "3NF").
 **Show** and **Do** say what is on screen. **Clip** says who records it:
@@ -40,8 +43,11 @@ slowly from the header to the four activity cards.
 > The formula is simple: calories, divided by the activity's MET value times your weight, times 60.
 > MET measures how hard an activity is, so the most intense activity, soccer, costs the fewest minutes.
 >
-> Every number on this screen comes from a live query to a PostgreSQL database on Supabase. Nothing is
+> Every number in the app comes from a live query to a PostgreSQL database on Supabase. Nothing is
 > hard-coded.
+>
+> In the next six minutes: how we modeled the data, how the load checks itself, and what the app derives
+> from it.
 
 ---
 
@@ -55,9 +61,9 @@ slowly from the header to the four activity cards.
 > Activities: 1,111 activities, each with its MET value.
 >
 > The schema is in third normal form, and one observation shaped it. Between 2017 and 2018, thousands of
-> items change their name or their nutrition, but no item ever changes its restaurant or its category. So
-> the facts that never change live in the menu item table, and the facts that change by year live in a
-> separate item year table, one row per item per year.
+> items change their name or their nutrition, but no item ever changes its restaurant or its category.
+> So the facts that never change live in one table, menu item. The facts that change by year live in
+> another, item year, with one row per item per year.
 >
 > We also found that the source's restaurant ID is not a safe key: two different chains share the IDs 28
 > and 69. So restaurants are keyed by name.
@@ -69,8 +75,10 @@ slowly from the header to the four activity cards.
 
 ## 3. The ETL (1:55–3:35) — the strongest part
 
-**Clip:** by hand. **Show:** `sql/05_etl.sql`, then run it in the Supabase SQL Editor. Run it once
-before recording, so the run on camera is a repeat run.
+### 3a. Rejects and the reconciliation check (about 45 s, core)
+
+**Clip:** by hand. **Show:** `sql/05_etl.sql`, scrolled to the reconciliation check, then the
+`etl_rejects` table grouped by reason. Run the script once before recording, so 3b is a repeat run.
 
 > Both files are loaded untouched into staging tables. Then one script validates, cleans and loads
 > everything.
@@ -82,10 +90,15 @@ before recording, so the run on camera is a repeat run.
 > Every run checks its own arithmetic: rows read must equal rows loaded plus rows rejected. 65,219 equals
 > 55,066 plus 10,153. If those numbers ever stop adding up, the whole run is rolled back.
 
-**Do:** run the script. Show the six step counts for the new run: zero inserted, zero updated.
+### 3b. The repeat run (about 20 s, core)
+
+**Do:** run the script in the Supabase SQL Editor. Show the six step counts for the new run: zero
+inserted, zero updated. Cut the wait while it runs.
 
 > And the script is idempotent. This is a repeat run, so it inserts nothing and updates nothing. Loading
 > twice leaves the database exactly as it was.
+
+### 3c. What the ETL caught (about 35 s, cuttable after 5 and 6)
 
 **Show:** `etl_step_counts`, filtered to the `is_meal` step, runs 5 to 8.
 
@@ -109,16 +122,19 @@ before recording, so the run on camera is a repeat run.
 **Compare chains tab:**
 
 > Compare chains ranks restaurants by their median main dish: entrees, burgers, sandwiches and pizza, in
-> 2018, for chains with at least 20 of them.
+> 2018, for chains with at least 20 of them. The median comes straight from PostgreSQL's percentile
+> function, not from Python.
 
 **Explore tab:**
 
 > Explore asks the reverse question. If you have 30 minutes of jogging, what can you eat? At 70 kilos, the
-> ceiling is 262 calories, and the app shows the largest meal from each chain that still fits.
+> ceiling is 262 calories. One query with distinct on picks the largest meal from each chain that still
+> fits.
 
 **What changed tab:**
 
-> What changed compares each item with itself across the two years. 13,577 items have calories in both
+> What changed joins the item year table to itself, so each item is compared with its own other year.
+> 13,577 items have calories in both
 > years. 94 of those pairs look like a change in serving size rather than a recipe, so they are listed
 > openly and left out of the averages.
 
@@ -167,11 +183,35 @@ before recording, so the run on camera is a repeat run.
 > year. We needed joins, window functions, constraints that refuse bad data, and an ETL that can run
 > twice safely. A document database would have made all of that our own code to write and test.
 >
-> That is Menu to Movement. Find it at menu-to-movement dot onrender dot com.
+> That is Menu to Movement. It is live at menu dash to dash movement, dot on render, dot com.
 >
 > The voice in this video was generated with AI, from a script written by our team.
 
 ---
+
+## Chapters
+
+Use these if the video is uploaded to a platform with chapters (first one must be 00:00; fill the
+other timecodes after the edit):
+
+00:00 What a Big Mac costs in exercise · The data model · An ETL that checks itself · What the app
+derives · Performance · Limits · Why PostgreSQL
+
+## AI voice notes
+
+- Generate section 1 with two or three voices first and pick by ear. A plain, steady reading works
+  better than an expressive one.
+- Listen for these words and respell them in the narration file if the voice gets them wrong:
+  PostgreSQL ("post-gress Q L"), Supabase ("soo-pa-base"), MET (said "met"), idempotent
+  ("eye-dem-POH-tent"), percentile, onrender.
+- The voice reads the narration files exactly. Nobody can fix a misread line in the room, so listen
+  to every file once before editing.
+
+## Runtime
+
+About 960 words of narration, roughly 6.4 minutes at 150 words a minute, plus about 15 seconds of
+dead time (title card, the ETL run, holds on results). Measure the voice's real rate on section 1 and
+redo this sum before cutting.
 
 ## Before recording
 
