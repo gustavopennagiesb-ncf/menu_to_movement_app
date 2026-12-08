@@ -140,7 +140,7 @@ inserted, zero updated. Cut the wait while it runs.
 
 **Data quality tab:**
 
-> And Data quality counts what everything else leaves out: 35,816 meals, 2,021 non-meals, 10,153
+> And Data quality counts what everything else leaves out: 35,816 meals, two thousand and twenty-one non-meals, 10,153
 > rejected rows, and 17.3 percent of item-years with no calorie value. That share is computed live.
 
 ---
