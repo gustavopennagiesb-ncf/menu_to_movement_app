@@ -106,8 +106,9 @@ MET values are constrained between 0 and 30.
 
 **What changed tab (10 seconds):**
 
-> Between 2017 and 2018, 94 items changed their serving size. This tab shows which ones, so a
-> reader does not compare a meal with a different portion of itself.
+> 13,577 menu items have a calorie value in both years. Our rule flags 94 of those pairs as probable
+> serving-size changes, lists them openly, and leaves them out of the averages, so a reader does not
+> compare a meal with a different portion of itself.
 
 **Data quality tab:**
 
