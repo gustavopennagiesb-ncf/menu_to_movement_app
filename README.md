@@ -10,7 +10,7 @@ the Render plan puts the Dash app to sleep when nobody has used it for a while (
 about a minute to wake), and the Supabase free plan pauses a database after a week without use, in which
 case every tab says so and shows no numbers. If the page is slow, wait a minute; if it says the
 database is paused, open the project once in Supabase.
-**Video (6:48):** https://youtu.be/YFSiBXBtD6I
+**Video (6:48):** https://youtu.be/xeKkrdcsJm8
 **Team:** Gustavo Penna, Bruno Valdez, Sebastian Pedraza, Juan Maya.
 
 ### Where to find each part of the work
