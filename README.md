@@ -10,7 +10,8 @@ the Render plan puts the Dash app to sleep when nobody has used it for a while (
 about a minute to wake), and the Supabase free plan pauses a database after a week without use, in which
 case every tab says so and shows no numbers. If the page is slow, wait a minute; if it says the
 database is paused, open the project once in Supabase.
-**Team:** Gustavo Penna Giesbrecht and teammates (team size to be confirmed with the professor).
+**Video (6:48):** https://youtu.be/YFSiBXBtD6I
+**Team:** Gustavo Penna, Bruno Valdez, Sebastian Pedraza, Juan Maya.
 
 ### Where to find each part of the work
 
@@ -19,7 +20,7 @@ database is paused, open the project once in Supabase.
 | Database design and querying | `sql/04_final_schema.sql` (3NF tables, keys, CHECK constraints), `sql/03_queries.sql` (five analysis queries), `sql/07_advanced_queries.sql` (indexes with `EXPLAIN (ANALYZE, BUFFERS)` before and after, materialized view, LATERAL, eight more queries), results in `docs/advanced_sql_results.md` |
 | ETL | `sql/05_etl.sql` (one idempotent script: validate, reject with a reason, load, reconcile), audit tables `etl_rejects` and `etl_step_counts`, section 2 and section 4 below |
 | Derived information and accuracy | `calc.py`, `queries.py`, section 2 below, and the verified Big Mac check in section 1 |
-| App | `app_dash.py` (layout and wiring), `dash_views.py` (what each tab shows), `dash_data.py` (connection), `assets/style.css`; the first Streamlit version is `app.py` and `ui.py`. 193 tests run without a database |
+| App | `app_dash.py` (layout and wiring), `dash_views.py` (what each tab shows), `dash_data.py` (connection), `assets/style.css`; the first Streamlit version is `app.py` and `ui.py`. 223 tests run without a database |
 | Database selection | Section 3, first bullet |
 | Written explanation | This file |
 
@@ -161,7 +162,7 @@ counts were corrected everywhere. This is what a derived column recomputed on ev
 - **A BI tool (Tableau, Power BI or Looker Studio) on top of the same database.** It would have given us charts,
   filters and hosting with almost no code, which is a real saving for the app part. The cost is that the central
   number is not a stored value but a formula with a *user input* in it: weight. The reverse question in the Explore
-  tab ("which meals fit 30 minutes of jogging?") is a parameterized query driven by a slider, so no precomputed field could hold the answer. A BI dashboard would also leave us no way to unit test what the page shows; as it is, 193 tests
+  tab ("which meals fit 30 minutes of jogging?") is a parameterized query driven by a slider, so no precomputed field could hold the answer. A BI dashboard would also leave us no way to unit test what the page shows; as it is, 223 tests
   run the whole app against fake connections and assert the numbers, with no database needed.
 - **Streamlit versus Dash.** Streamlit gave us the first working app quickly: tabs, a shared weight slider,
   `st.connection("sql")` with per-query `ttl` caching, and a deploy from this repository with a secrets panel,

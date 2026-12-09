@@ -4,3 +4,11 @@
 .streamlit/secrets.toml
 .venv/
 __pycache__/
+
+# Local tools and notes, not part of the project
+.agents/
+.claude/
+skills-lock.json
+reports/
+research_notes/
+set_db_password.py
